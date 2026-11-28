@@ -1,0 +1,26 @@
+# Lance l'API et l'interface ensemble :
+#   dvc pull models/best.onnx
+#   docker compose up --build
+# Interface : http://localhost:8080   ·   API (docs) : http://localhost:8000/docs
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: epi-api
+    ports:
+      - "8000:8000"
+    environment:
+      CONF_THRESHOLD: "0.25"
+      MAX_UPLOAD_MB: "10"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: epi-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy     # attend que /health réponde (HEALTHCHECK du Dockerfile de l'API)
+    restart: unless-stopped

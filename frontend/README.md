@@ -17,7 +17,8 @@ npm install
 npm start            # http://localhost:4200
 ```
 
-L'adresse de l'API se règle dans `src/environments/environment.ts` (par défaut `http://localhost:8000`).
+L'adresse de l'API se règle dans `src/environments/environment.development.ts` pour `npm start` (`http://localhost:8000`).
+En production (image Docker), `environment.ts` vaut `/api` : nginx relaie ces appels vers le conteneur de l'API.
 
 ## Commandes
 
@@ -45,3 +46,8 @@ src/app/
 
 Pour ajouter des exemples : copier des images de `data/processed/images/test/` dans `public/examples/`
 et les déclarer dans `public/examples/examples.json`.
+
+## Docker
+
+`frontend/Dockerfile` construit l'interface (Node 24) puis la sert avec nginx (`nginx.conf`).
+Avec l'API, depuis la racine du dépôt : `docker compose up --build`, puis http://localhost:8080.

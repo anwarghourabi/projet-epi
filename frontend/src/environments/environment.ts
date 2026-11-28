@@ -1,4 +1,7 @@
-/** Adresse de l'API FastAPI (lancée avec : uvicorn backend.app.main:app --reload). */
+/**
+ * Adresse de l'API en production (image Docker) : nginx relaie /api vers le conteneur de l'API.
+ * En développement (npm start), c'est environment.development.ts qui est utilisé.
+ */
 export const environment = {
-  apiUrl: 'http://localhost:8000',
+  apiUrl: '/api',
 };

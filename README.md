@@ -37,6 +37,9 @@ reports/           métriques JSON du pipeline (clean, split, train, metrics)
 backend/app/       API FastAPI : main.py (routes), inference.py (ONNX Runtime + NMS), schemas.py
 backend/tests/     tests de l'API (faux modèle ONNX, pas besoin des données)
 backend/Dockerfile image Docker multi-stage de l'API
+frontend/          interface Angular (Dockerfile + nginx)
+docker-compose.yml API + interface
+.github/workflows/ ci-tests.yml, docker-build.yml
 tests/             test_split.py (aucune image de val/test proche d'une image de train)
 notebooks/         train_colab.ipynb (entraînement GPU sur Google Colab)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
@@ -149,15 +152,40 @@ Exemple : `curl.exe -F "file=@photo.jpg" http://localhost:8000/predict`
 
 ### Docker
 
+API seule :
+
 ```powershell
 dvc pull models/best.onnx
 docker build -f backend/Dockerfile -t epi-api .
 docker run --rm -p 8000:8000 epi-api
 ```
 
+API + interface web avec Docker Compose :
+
+```powershell
+dvc pull models/best.onnx
+docker compose up --build
+```
+
+Interface : http://localhost:8080 · API : http://localhost:8000/docs. Dans l'image, nginx sert l'interface Angular
+et relaie `/api/...` vers le conteneur de l'API. Arrêt : `docker compose down`.
+
+## Interface web (Angular)
+
+Voir `frontend/README.md`. En développement : `cd frontend`, `npm install`, `npm start` (http://localhost:4200),
+avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent.
+
+## Intégration continue (GitHub Actions)
+
+| Workflow | Déclencheur | Ce qu'il vérifie |
+| --- | --- | --- |
+| `ci-tests.yml` | chaque push sur main et chaque pull request | pytest de l'API (faux modèle ONNX) ; lint, tests et build de l'interface |
+| `docker-build.yml` | push sur main, ou lancement manuel | `dvc pull` du modèle, build des 2 images, `docker compose up`, appels à `/health` et `/api/health` |
+
+`docker-build.yml` a besoin de deux secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*) :
+`DAGSHUB_USER` et `DAGSHUB_TOKEN`.
+
 ## Prochaines étapes
 
-- Interface web Angular : upload, glisser-déposer, galerie, webcam
-- Docker Compose : `docker compose up --build` (API + frontend)
-- GitHub Actions : `ci-tests.yml` et `docker-build.yml`
 - Amélioration des classes « no_… » (sur-échantillonnage, YOLO11m)
+- Rapport final et soutenance

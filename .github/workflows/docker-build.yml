@@ -1,0 +1,48 @@
+# Construit les deux images, lance docker compose et vérifie que tout répond.
+# Le modèle (models/best.onnx) vient de DagsHub par DVC : ajouter les secrets du dépôt
+# DAGSHUB_USER et DAGSHUB_TOKEN (Settings > Secrets and variables > Actions).
+name: docker-build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Récupérer le modèle avec DVC
+        env:
+          DAGSHUB_USER: ${{ secrets.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          pip install "dvc>=3.50"
+          dvc remote modify origin --local auth basic
+          dvc remote modify origin --local user "$DAGSHUB_USER"
+          dvc remote modify origin --local password "$DAGSHUB_TOKEN"
+          dvc pull models/best.onnx
+          ls -lh models/best.onnx
+
+      - name: Construire les images
+        run: docker compose build
+
+      - name: Lancer et tester
+        run: |
+          docker compose up -d --wait
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8080/ | grep -q "<app-root"
+          curl -fsS http://localhost:8080/api/health | grep -q '"model_loaded":true'
+
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs
+
+      - name: Arrêter
+        if: always()
+        run: docker compose down

@@ -4,10 +4,11 @@ Paramètres lus dans params.yaml (section train), surchargeables en ligne de
 commande pour les expériences :
     python src/models/train.py                       # config de params.yaml
     python src/models/train.py --variant s --epochs 80 --run-name yolo11s
+    python src/models/train.py --variant s --imgsz 800 --batch 8 --oversample 1 --run-name yolo11s-800-oversample
 
 Le serveur MLflow est choisi par la variable MLFLOW_TRACKING_URI
 (ex. https://dagshub.com/<compte>/projet-epi.mlflow) ; sans elle, les runs
-sont écrits localement dans ./mlruns.
+sont écrits localement dans mlflow.db (voir avec `mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 """
 import argparse
 import csv
@@ -22,7 +23,7 @@ import yaml
 from ultralytics import YOLO, settings
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from src.data.dataset import class_names, data_yaml, split_stats  # noqa: E402
+from src.data.dataset import RARE_CLASSES, class_names, data_yaml, oversampled_data_yaml, split_stats  # noqa: E402
 from src.models.architecture import build_model, count_parameters  # noqa: E402
 
 EXPERIMENT = "epi-detection"
@@ -34,6 +35,9 @@ def parse_args() -> dict:
     parser = argparse.ArgumentParser()
     for key, value in params.items():
         parser.add_argument(f"--{key.replace('_', '-')}", type=type(value), default=value)
+    if "oversample" not in params:  # option d'expérience, hors pipeline DVC tant qu'elle n'est pas retenue
+        parser.add_argument("--oversample", type=int, default=0,
+                            help="copies en plus des images contenant no_goggle / no_helmet / no_gloves")
     return vars(parser.parse_args())
 
 
@@ -50,8 +54,15 @@ def main() -> None:
         mlflow.log_dict(split_stats(), "dataset/split_stats.json")
         mlflow.set_tags({"dvc_data": "data/processed", "task": "detection"})
 
+        # Sur-échantillonnage des images qui contiennent une classe « no_… » faible (0 = désactivé)
+        train_data = data_yaml()
+        if p.get("oversample", 0) > 0:
+            train_data, copied = oversampled_data_yaml(p["oversample"])
+            mlflow.log_params({"oversample_classes": ",".join(RARE_CLASSES), "oversample_images_added": copied})
+            print(f"Sur-échantillonnage : {copied} images d'entraînement ajoutées ({', '.join(RARE_CLASSES)})")
+
         results = model.train(
-            data=data_yaml(),
+            data=train_data,
             epochs=p["epochs"],
             imgsz=p["imgsz"],
             batch=p["batch"],
@@ -101,5 +112,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("MLFLOW_TRACKING_URI", "file:./mlruns")
+    os.environ.setdefault("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
     main()

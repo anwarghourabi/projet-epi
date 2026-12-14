@@ -43,7 +43,7 @@ ancien tag `sha-xxxxxxx` (phase M4).
 | --- | --- | --- | --- |
 | Lancement | `docker compose up --build` | `docker compose -f deploy/docker-compose.yml --env-file deploy/staging.env -p epi-staging up -d` | idem avec `deploy/prod.env -p epi-prod` |
 | Image | construite en local | `:staging` (dernier push sur dev) | `:prod` (main, validé) |
-| Ports API / interface | 8000 / 8080 | 8001 / 8081 | 8002 / 8082 |
+| Ports API / interface | 8000 / 8080 | 8001 / 8091 | 8002 / 8082 |
 | `APP_ENV` | dev | staging | production |
 | Journal des prédictions | `logs/` | `logs/staging/` | `logs/production/` |
 

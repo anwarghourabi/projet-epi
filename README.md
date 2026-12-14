@@ -292,7 +292,7 @@ et l'UI Prefect utilisent tous deux le port 4200 : ne pas lancer les deux en mê
 | `ct.yml` | `data/raw.dvc` modifié sur dev, drift signalé par Prefect, ou manuel | **CT** : flow `epi-training` ; modèle accepté = pull request avec le nouveau `dvc.lock` |
 
 Trois environnements : **dev** (`docker-compose.yml`, build local, ports 8000/8080), **staging** (image `:staging`,
-`deploy/staging.env`, ports 8001/8081) et **production** (image `:prod`, `deploy/prod.env`, ports 8002/8082).
+`deploy/staging.env`, ports 8001/8091) et **production** (image `:prod`, `deploy/prod.env`, ports 8002/8082).
 `GET /health` indique l'environnement et le commit de l'image.
 
 Secrets du dépôt : `DAGSHUB_USER`, `DAGSHUB_TOKEN`. Mise en place et détails : [docs/cicd.md](docs/cicd.md).

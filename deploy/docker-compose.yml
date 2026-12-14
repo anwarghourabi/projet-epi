@@ -22,7 +22,7 @@ services:
   frontend:
     image: ${REGISTRY:-ghcr.io/anwarghourabi}/projet-epi-frontend:${IMAGE_TAG:-staging}
     ports:
-      - "${WEB_PORT:-8081}:80"
+      - "${WEB_PORT:-8091}:80"
     depends_on:
       api:
         condition: service_healthy

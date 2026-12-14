@@ -61,10 +61,12 @@ jobs:
       - name: Construire et publier
         run: |
           TAG=${{ steps.tag.outputs.tag }}
-          docker build -f backend/Dockerfile --build-arg APP_VERSION=$TAG -t $REGISTRY/projet-epi-api:$TAG .
-          docker build -t $REGISTRY/projet-epi-frontend:$TAG frontend
-          docker push $REGISTRY/projet-epi-api:$TAG
-          docker push $REGISTRY/projet-epi-frontend:$TAG
+          # Le label source relie chaque package GHCR à ce dépôt, ce qui donne au GITHUB_TOKEN le droit d'y écrire
+          SOURCE="org.opencontainers.image.source=https://github.com/${{ github.repository }}"
+          docker build -f backend/Dockerfile --build-arg APP_VERSION=$TAG --label "$SOURCE" -t $REGISTRY/projet-epi-api:$TAG .
+          docker build --label "$SOURCE" -t $REGISTRY/projet-epi-frontend:$TAG frontend
+          echo "::group::Push de l'API" ; docker push $REGISTRY/projet-epi-api:$TAG ; echo "::endgroup::"
+          echo "::group::Push de l'interface" ; docker push $REGISTRY/projet-epi-frontend:$TAG ; echo "::endgroup::"
           echo "Images publiées : \`$REGISTRY/projet-epi-api:$TAG\`, \`$REGISTRY/projet-epi-frontend:$TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
   staging:

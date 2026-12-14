@@ -1,0 +1,13 @@
+# Réglages de l'API de détection (backend/app/main.py).
+# Chaque valeur peut être remplacée par une variable d'environnement (entre parenthèses),
+# ce qui permet d'avoir des réglages différents en dev, staging et prod sans changer ce fichier.
+model_path: models/best.onnx        # (MODEL_PATH) relatif à la racine du dépôt
+metrics_path: reports/metrics.json  # (METRICS_PATH)
+conf_threshold: 0.25                # (CONF_THRESHOLD) confiance minimale d'une détection
+iou_threshold: 0.7                  # (IOU_THRESHOLD) seuil IoU de la NMS
+conflict_iou: 0.45                  # (CONFLICT_IOU) 1 = désactive la résolution « casque / sans casque »
+max_upload_mb: 10                   # (MAX_UPLOAD_MB) taille maximale d'une image envoyée
+cors_origins: "*"                   # (CORS_ORIGINS) origines autorisées, séparées par des virgules
+prediction_log: logs/predictions.jsonl  # (PREDICTION_LOG) journal JSON des prédictions, lu par la détection de drift
+app_env: dev                        # (APP_ENV) environnement : dev, staging ou production, affiché par /health
+app_version: local                  # (APP_VERSION) commit Git de l'image, fixé au build par le workflow CD

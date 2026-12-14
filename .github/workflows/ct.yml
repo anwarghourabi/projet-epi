@@ -1,0 +1,111 @@
+# Entraînement continu (CT) : ré-entraîne le modèle quand les données changent ou qu'un drift est détecté.
+#
+# Déclencheurs :
+#   - push sur dev qui modifie data/raw.dvc (nouvelles images ajoutées par le flow epi-ingestion) ;
+#   - événement « drift-detected » envoyé par le flow Prefect epi-monitoring (GITHUB_CT_TOKEN) ;
+#   - lancement manuel (Actions > ct > Run workflow).
+#
+# Le job lance le même flow que la machine locale (src/pipelines/training.py) : dvc repro, critères de succès,
+# comparaison avec la production. Modèle accepté : dvc push des poids, puis pull request vers dev avec
+# dvc.lock et reports/ ; après fusion dans main, le workflow CD construit et déploie l'image avec ce modèle.
+#
+# Les runners GitHub n'ont pas de GPU : un entraînement complet (YOLO11s, 800 px) y dépasserait 6 h.
+# Par défaut, les déclenchements automatiques font donc un entraînement court (quick) qui montre la chaîne.
+# Pour un vrai ré-entraînement : variable de dépôt CT_FULL=true et CT_RUNNER=<runner auto-hébergé avec GPU>.
+name: ct
+
+on:
+  push:
+    branches: [dev]
+    paths: ["data/raw.dvc"]
+  repository_dispatch:
+    types: [drift-detected]
+  workflow_dispatch:
+    inputs:
+      quick:
+        description: "Entraînement court de démonstration (quelques minutes, modèle refusé)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write        # pousser la branche du nouveau modèle
+  pull-requests: write   # ouvrir la pull request
+
+concurrency:
+  group: ct
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    name: Ré-entraînement
+    runs-on: ${{ vars.CT_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    env:
+      QUICK: ${{ (github.event_name == 'workflow_dispatch' && inputs.quick) || (github.event_name != 'workflow_dispatch' && vars.CT_FULL != 'true') }}
+      PUSHGATEWAY: ""            # pas de Pushgateway dans le runner
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0         # le flow compare au reports/metrics.json du dernier commit
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer PyTorch (CPU) et les dépendances
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Configurer DVC et MLflow (DagsHub)
+        env:
+          DAGSHUB_USER: ${{ secrets.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+          MLFLOW_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+        run: |
+          dvc remote modify origin --local auth basic
+          dvc remote modify origin --local user "$DAGSHUB_USER"
+          dvc remote modify origin --local password "$DAGSHUB_TOKEN"
+          if [ -n "$MLFLOW_URI" ]; then
+            echo "MLFLOW_TRACKING_URI=$MLFLOW_URI" >> "$GITHUB_ENV"
+            echo "MLFLOW_TRACKING_USERNAME=$DAGSHUB_USER" >> "$GITHUB_ENV"
+            echo "MLFLOW_TRACKING_PASSWORD=$DAGSHUB_TOKEN" >> "$GITHUB_ENV"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Flow Prefect epi-training
+        env:
+          DRIFT: ${{ toJSON(github.event.client_payload) }}   # scores envoyés par epi-monitoring (vide sinon)
+        run: |
+          echo "Déclencheur : $GITHUB_EVENT_NAME ; entraînement court : $QUICK"
+          if [ "$GITHUB_EVENT_NAME" = "repository_dispatch" ]; then echo "Drift signalé : $DRIFT"; fi
+          python -m src.pipelines.training --force $( [ "$QUICK" = "true" ] && echo --quick )
+
+      - name: Résultat
+        id: result
+        run: |
+          cat reports/last_training.json
+          echo "promoted=$(python -c "import json; print(str(json.load(open('reports/last_training.json'))['promoted']).lower())")" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Ré-entraînement ($GITHUB_EVENT_NAME)"
+            python -c "import json; r = json.load(open('reports/last_training.json')); print(('**Accepté** : ' if r['promoted'] else '**Refusé** : ') + r['reason'])"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Proposer le nouveau modèle (pull request vers dev)
+        if: steps.result.outputs.promoted == 'true' && env.QUICK != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dvc push
+          BRANCH=ct/modele-${{ github.run_id }}
+          git switch -c "$BRANCH"
+          git add dvc.lock reports params.yaml models/run_id.txt
+          git commit -m "CT : nouveau modèle ($(python -c "import json; print(json.load(open('reports/last_training.json'))['reason'])"))"
+          git push -u origin "$BRANCH"
+          gh pr create --base dev --head "$BRANCH" --title "CT : nouveau modèle entraîné automatiquement" \
+            --body "Ré-entraînement déclenché par \`$GITHUB_EVENT_NAME\` (run $GITHUB_RUN_ID). Voir le résumé du run et MLflow." \
+            || echo "Pull request non créée : autoriser « Allow GitHub Actions to create and approve pull requests » (Settings > Actions > General), ou l'ouvrir à la main depuis la branche $BRANCH."

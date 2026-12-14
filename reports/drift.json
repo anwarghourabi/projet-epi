@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-12-14T16:07:46+00:00",
+  "n_images": 300,
+  "n_detections": 4067,
+  "columns": {
+    "brightness": {
+      "score": 2.0438,
+      "threshold": 0.3,
+      "drift": true
+    },
+    "contrast": {
+      "score": 2.4173,
+      "threshold": 0.3,
+      "drift": true
+    },
+    "sharpness": {
+      "score": 1.3537,
+      "threshold": 0.3,
+      "drift": true
+    },
+    "predicted_classes": {
+      "score": 0.0421,
+      "threshold": 0.1,
+      "drift": false
+    }
+  },
+  "drift_share": 0.75,
+  "dataset_drift": true
+}

@@ -171,7 +171,12 @@ def draw_detections(image: Image.Image, detections: list[dict]) -> Image.Image:
     font = ImageFont.load_default(size=max(12, round(max(img.size) / 60)))
     for d in detections:
         name = d["class_name"]
-        color = (220, 38, 38) if name in ALERT_MESSAGES else (37, 99, 235) if name in ("Person", "forklift") else (22, 163, 74)
+        if name in ALERT_MESSAGES:
+            color = (220, 38, 38)        # EPI manquant : rouge
+        elif name in ("Person", "forklift"):
+            color = (37, 99, 235)        # personne, chariot : bleu
+        else:
+            color = (22, 163, 74)        # EPI porté : vert
         b = d["bbox"]
         draw.rectangle([b["x1"], b["y1"], b["x2"], b["y2"]], outline=color, width=thickness)
         label = f"{name} {d['confidence']:.2f}"

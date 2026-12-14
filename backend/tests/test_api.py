@@ -3,11 +3,10 @@ import io
 
 import numpy as np
 import pytest
+from conftest import NAMES, image_bytes
 from PIL import Image
 
 from backend.app.inference import build_alerts, letterbox, nms, resolve_conflicts
-from conftest import NAMES, image_bytes
-
 
 # ---------- Routes ----------
 
@@ -18,6 +17,7 @@ def test_health_ok(client):
     assert body["status"] == "ok" and body["model_loaded"] is True
     assert len(body["model_version"]) == 12
     assert isinstance(body["gpu_available"], bool)
+    assert body["environment"] == "dev" and body["app_version"] == "local"   # valeurs de configs/api.yaml
 
 
 def test_model_metadata(client):
@@ -84,7 +84,7 @@ def test_model_absent_returns_503(client_without_model):
     c = client_without_model
     assert c.get("/health").json() == {"status": "degraded", "model_loaded": False, "model_version": None,
                                       "gpu_available": c.get("/health").json()["gpu_available"],
-                                      "execution_provider": None}
+                                      "execution_provider": None, "environment": "dev", "app_version": "local"}
     assert c.get("/model/metadata").status_code == 503
     r = c.post("/predict", files={"file": ("a.jpg", image_bytes(), "image/jpeg")})
     assert r.status_code == 503

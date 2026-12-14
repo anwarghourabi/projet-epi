@@ -1,0 +1,9 @@
+# Flows Prefect (src/pipelines/) et leurs tests (tests/test_pipelines.py).
+# Environnement séparé de l'API : prefect 3.9 exige fastapi < 0.151, alors que l'API utilise fastapi 0.162.
+prefect==3.9.5
+evidently==0.7.23
+pandas==2.3.3
+pillow==13.0.0
+pyyaml==6.0.4
+prometheus-client==0.26.0
+pytest==9.2.0

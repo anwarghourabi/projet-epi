@@ -1,14 +1,27 @@
-# Tests à chaque push et pull request : API (pytest) et interface (lint, tests, build).
+# Tests à chaque push et pull request : lint Python, tests ML + API (unitaires et intégration),
+# flows Prefect, interface (lint, tests, build).
 name: ci-tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 jobs:
+  lint:
+    name: Lint Python (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      # Règles et exceptions dans ruff.toml ; --output-format github annote les lignes fautives dans la PR
+      - run: ruff check . --output-format github
+
   api:
-    name: API (pytest)
+    name: Tests Python (ML + API)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +31,24 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r backend/requirements-dev.txt
-      # Les tests de l'API utilisent un faux modèle ONNX : pas besoin des données ni de DVC.
-      # tests/test_split.py demande les images (650 Mo), il tourne en local après dvc pull.
-      - run: pytest backend/tests -q
+      # Les tests créent leur propre mini-dataset et un faux modèle ONNX : pas besoin des données ni de DVC.
+      # tests/test_split.py (vraies images) et tests/test_onnx_model.py (vrai modèle) sont sautés ici ;
+      # ils tournent en local après dvc pull.
+      - run: pytest -q -rs
+
+  pipelines:
+    name: Tests pipelines Prefect
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipelines.txt
+      # Environnement à part : Prefect impose une version de FastAPI plus ancienne que celle de l'API
+      - run: pip install -r requirements-pipelines.txt
+      - run: pytest -q -rs tests/test_pipelines.py
 
   frontend:
     name: Interface (lint, tests, build)

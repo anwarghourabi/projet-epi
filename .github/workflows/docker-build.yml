@@ -1,11 +1,11 @@
-# Construit les deux images, lance docker compose et vérifie que tout répond.
+# Construit les images, lance docker compose (API, interface, Prometheus, Grafana, Prefect) et vérifie que tout répond.
 # Le modèle (models/best.onnx) vient de DagsHub par DVC : ajouter les secrets du dépôt
 # DAGSHUB_USER et DAGSHUB_TOKEN (Settings > Secrets and variables > Actions).
 name: docker-build
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 jobs:
@@ -29,15 +29,32 @@ jobs:
           dvc pull models/best.onnx
           ls -lh models/best.onnx
 
+      - name: Vérifier la configuration Prometheus et les règles d'alerte
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus" --entrypoint promtool \
+            prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+
       - name: Construire les images
         run: docker compose build
 
       - name: Lancer et tester
         run: |
+          mkdir -p logs && chmod 777 logs     # l'API (utilisateur non root) écrit son journal dans ./logs
           docker compose up -d --wait
           curl -fsS http://localhost:8000/health
           curl -fsS http://localhost:8080/ | grep -q "<app-root"
           curl -fsS http://localhost:8080/api/health | grep -q '"model_loaded":true'
+          # Monitoring : une prédiction, puis métriques, journal, Prometheus et Grafana
+          python -c "from PIL import Image; Image.new('RGB', (640, 480), (120, 110, 100)).save('ci.jpg')" \
+            || (pip install pillow && python -c "from PIL import Image; Image.new('RGB', (640, 480), (120, 110, 100)).save('ci.jpg')")
+          curl -fsS -F "file=@ci.jpg" http://localhost:8000/predict > /dev/null
+          curl -fsS http://localhost:8000/metrics | grep -q 'epi_requests_total{route="/predict",status="200"} 1.0'
+          test -s logs/predictions.jsonl
+          for i in $(seq 1 30); do curl -fsS http://localhost:9090/-/ready && break; sleep 2; done
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && break; sleep 2; done
+          curl -fsS http://localhost:4200/api/health       # serveur Prefect (healthcheck attendu par --wait)
+          sleep 20   # laisse Prometheus lire /metrics au moins une fois
+          curl -fsS 'http://localhost:9090/api/v1/query?query=epi_model_loaded' | grep -q '"1"'
 
       - name: Journaux en cas d'échec
         if: failure()

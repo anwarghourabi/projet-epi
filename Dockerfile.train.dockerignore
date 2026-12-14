@@ -1,0 +1,20 @@
+# Contexte de build de Dockerfile.train (Docker BuildKit lit ce fichier à la place de .dockerignore)
+.git/
+.dvc/cache/
+.dvc/tmp/
+# Identifiants DVC et secrets : ne doivent jamais entrer dans une image
+.dvc/config.local
+.env*
+# Données et modèles : récupérés par `dvc pull` au lancement
+data/raw/
+data/clean/
+data/processed/
+models/*.pt
+models/*.onnx
+runs/
+mlruns/
+mlflow.db
+frontend/
+**/__pycache__/
+**/*.pyc
+.venv/

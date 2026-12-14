@@ -1,0 +1,38 @@
+# Paramètres des flows Prefect (src/pipelines/).
+ingestion:
+  incoming: data/incoming          # nouvelles images labellisées : data/incoming/images + data/incoming/labels
+  rejected: data/incoming/rejected # fichiers refusés par la validation, avec la raison
+  raw: data/raw                    # dataset brut suivi par DVC
+  split: train                     # sous-dossier de data/raw où les nouvelles images sont ajoutées
+  min_size_px: 64                  # image plus petite : refusée
+  dvc_push: false                  # true : envoie aussi data/raw sur DagsHub (dvc push)
+
+training:
+  min_new_images: 20               # ré-entraînement planifié seulement s'il y a assez de nouvelles images
+  repro_timeout_h: 12              # au-delà, dvc repro est arrêté
+  metric: test_mAP50_95            # métrique comparée à celle du modèle en production
+  # Mode démo (quick=true) : entraînement court sur CPU, pour montrer le pipeline en quelques minutes.
+  # Le modèle obtenu ne passe pas les critères de succès : le flow le rejette et restaure l'ancien.
+  quick_overrides:
+    variant: n
+    run_name: prefect-quick
+    epochs: 1
+    imgsz: 320
+    batch: 8
+    fraction: 0.05
+
+monitoring:
+  reference: reports/eda_reference.json
+  log: logs/predictions.jsonl
+  last: 500
+  retrain_on_drift: true           # drift détecté : lance le flow d'entraînement sur cette machine
+  github_dispatch: true            # drift détecté : déclenche aussi le workflow CT sur GitHub (.github/workflows/ct.yml),
+                                   # seulement si la variable d'environnement GITHUB_CT_TOKEN est définie
+  github_repo: anwarghourabi/projet-epi
+
+pushgateway: localhost:9091        # métriques des pipelines (epi_pipeline_*) ; vide pour désactiver
+
+schedules:                         # cron, heure de la machine qui lance `python -m src.pipelines.serve`
+  ingestion: "0 * * * *"           # toutes les heures
+  training: "0 2 * * 0"            # dimanche à 2 h
+  monitoring: "0 6 * * *"          # tous les jours à 6 h

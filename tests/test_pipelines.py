@@ -236,6 +236,21 @@ def test_monitoring_without_prediction_log(monkeypatch, tmp_path):
     assert monitoring.monitoring_flow() == {"drift": False, "retrained": False}
 
 
+def test_monitoring_can_analyse_the_production_log(monkeypatch):
+    seen = []
+    monkeypatch.setattr(monitoring, "detect_drift", task(lambda ref, log, *a: seen.append(log) or drift_result(False)))
+    monitoring.monitoring_flow(log="logs/production/predictions.jsonl")
+    monitoring.monitoring_flow()
+    assert seen == ["logs/production/predictions.jsonl", common.load_config()["monitoring"]["log"]]
+
+
+def test_serve_declares_production_drift_deployment():
+    from src.pipelines.serve import deployments
+    by_name = {d.name: d for d in deployments()}
+    assert set(by_name) == {"ingestion-horaire", "reentrainement-hebdo", "drift-quotidien", "drift-prod", "demo-rapide"}
+    assert by_name["drift-prod"].parameters == {"log": "logs/production/predictions.jsonl"}
+
+
 def test_pipeline_config_schedules_are_valid():
     from prefect.client.schemas.schedules import CronSchedule
 

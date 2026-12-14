@@ -7,7 +7,7 @@
  ],
  "timezone": "browser",
  "schemaVersion": 39,
- "version": 1,
+ "version": 2,
  "refresh": "10s",
  "time": {
   "from": "now-1h",
@@ -35,7 +35,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "max(epi_model_loaded)",
+     "expr": "min(epi_model_loaded{env=~\"$env\"})",
      "legendFormat": ""
     }
    ],
@@ -77,7 +77,8 @@
       "lastNotNull"
      ]
     }
-   }
+   },
+   "description": "OUI si toutes les API des environnements choisis ont chargé leur modèle"
   },
   {
    "id": 2,
@@ -100,7 +101,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum(increase(epi_requests_total{status=\"200\"}[1h]))",
+     "expr": "sum(increase(epi_requests_total{env=~\"$env\",status=\"200\"}[1h]))",
      "legendFormat": ""
     }
    ],
@@ -149,7 +150,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum(rate(epi_requests_total{status!=\"200\"}[5m])) / sum(rate(epi_requests_total[5m]))",
+     "expr": "sum(rate(epi_requests_total{env=~\"$env\",status!=\"200\"}[5m])) / sum(rate(epi_requests_total{env=~\"$env\"}[5m]))",
      "legendFormat": ""
     }
    ],
@@ -207,7 +208,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket[5m])))",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket{env=~\"$env\"}[5m])))",
      "legendFormat": ""
     }
    ],
@@ -264,7 +265,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum(increase(epi_noncompliant_images_total[1h]))",
+     "expr": "sum(increase(epi_noncompliant_images_total{env=~\"$env\"}[1h]))",
      "legendFormat": ""
     }
    ],
@@ -380,7 +381,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum by (status) (rate(epi_requests_total[1m])) * 60",
+     "expr": "sum by (status) (rate(epi_requests_total{env=~\"$env\"}[1m])) * 60",
      "legendFormat": "{{status}}"
     }
    ],
@@ -413,7 +414,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "histogram_quantile(0.50, sum by (le) (rate(epi_inference_latency_seconds_bucket[5m])))",
+     "expr": "histogram_quantile(0.50, sum by (le) (rate(epi_inference_latency_seconds_bucket{env=~\"$env\"}[5m])))",
      "legendFormat": "p50"
     },
     {
@@ -422,7 +423,7 @@
       "uid": "prometheus"
      },
      "refId": "B",
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket[5m])))",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket{env=~\"$env\"}[5m])))",
      "legendFormat": "p95"
     }
    ],
@@ -455,7 +456,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum by (class_name) (increase(epi_missing_ppe_total[15m]))",
+     "expr": "sum by (class_name) (increase(epi_missing_ppe_total{env=~\"$env\"}[15m]))",
      "legendFormat": "{{class_name}}",
      "instant": true
     }
@@ -508,7 +509,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum by (class_name) (rate(epi_detections_total[5m])) * 60",
+     "expr": "sum by (class_name) (rate(epi_detections_total{env=~\"$env\"}[5m])) * 60",
      "legendFormat": "{{class_name}}"
     }
    ],
@@ -541,7 +542,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum(rate(epi_detection_confidence_sum[5m])) / sum(rate(epi_detection_confidence_count[5m]))",
+     "expr": "sum(rate(epi_detection_confidence_sum{env=~\"$env\"}[5m])) / sum(rate(epi_detection_confidence_count{env=~\"$env\"}[5m]))",
      "legendFormat": "confiance"
     }
    ],
@@ -576,7 +577,7 @@
       "uid": "prometheus"
      },
      "refId": "A",
-     "expr": "sum(rate(epi_image_brightness_sum[5m])) / sum(rate(epi_image_brightness_count[5m]))",
+     "expr": "sum(rate(epi_image_brightness_sum{env=~\"$env\"}[5m])) / sum(rate(epi_image_brightness_count{env=~\"$env\"}[5m]))",
      "legendFormat": "production"
     }
    ],
@@ -825,7 +826,306 @@
     },
     "textMode": "value_and_name"
    }
+  },
+  {
+   "id": 17,
+   "type": "row",
+   "title": "Déploiements (staging et production)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 39,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 18,
+   "title": "API en service",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "refId": "A",
+     "expr": "up{job=\"epi-api\"}",
+     "legendFormat": "{{env}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "ARRÊTÉE"
+        },
+        "1": {
+         "text": "EN LIGNE"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "textMode": "value_and_name",
+    "orientation": "vertical"
+   },
+   "description": "dev = docker compose du dépôt ; staging et production = scripts/deploy.py (ports 8001 et 8002)"
+  },
+  {
+   "id": 19,
+   "title": "Version servie",
+   "type": "table",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 40,
+    "w": 12,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "refId": "A",
+     "expr": "epi_deployment_info",
+     "legendFormat": "",
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   },
+   "transformations": [
+    {
+     "id": "labelsToFields",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "Value": true,
+       "__name__": true,
+       "instance": true,
+       "job": true
+      },
+      "indexByName": {
+       "env": 0,
+       "version": 1,
+       "action": 2,
+       "requested": 3
+      },
+      "renameByName": {
+       "env": "environnement",
+       "version": "image en service",
+       "action": "dernière action",
+       "requested": "version demandée"
+      }
+     }
+    }
+   ],
+   "description": "Écrit par scripts/deploy.py à chaque déploiement ou rollback"
+  },
+  {
+   "id": 20,
+   "title": "Dernier déploiement (il y a)",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 40,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "refId": "A",
+     "expr": "time() - epi_deployment_timestamp_seconds",
+     "legendFormat": "{{env}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 0,
+     "noValue": "aucun",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "textMode": "value_and_name"
+   }
+  },
+  {
+   "id": 21,
+   "title": "Requêtes par minute, par environnement",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 45,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "refId": "A",
+     "expr": "sum by (env) (rate(epi_requests_total[1m])) * 60",
+     "legendFormat": "{{env}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 22,
+   "title": "Latence p95 par environnement",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 45,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (env, le) (rate(epi_inference_latency_seconds_bucket[5m])))",
+     "legendFormat": "{{env}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "description": "Comparer la prod et le staging avant de promouvoir une version, et après un rollback"
   }
  ],
- "editable": true
+ "editable": true,
+ "templating": {
+  "list": [
+   {
+    "name": "env",
+    "label": "Environnement",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "query": {
+     "query": "label_values(up{job=\"epi-api\"}, env)",
+     "refId": "env"
+    },
+    "definition": "label_values(up{job=\"epi-api\"}, env)",
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "allValue": ".*",
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "sort": 1
+   }
+  ]
+ }
 }

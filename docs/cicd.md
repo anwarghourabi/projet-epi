@@ -35,7 +35,7 @@
    GitHub `production`, refait le smoke test avec `deploy/prod.env`, puis donne les tags `:prod` et `:latest`.
 
 Le tag `:staging` ou `:prod` désigne la version en service. Revenir en arrière consiste à redéployer un
-ancien tag `sha-xxxxxxx` (phase M4).
+ancien tag `sha-xxxxxxx` : workflow `rollback` ou `python scripts/deploy.py rollback` (voir [deploiement.md](deploiement.md)).
 
 ## Environnements
 

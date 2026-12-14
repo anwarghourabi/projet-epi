@@ -24,6 +24,7 @@ training:
 monitoring:
   reference: reports/eda_reference.json
   log: logs/predictions.jsonl
+  log_production: logs/production/predictions.jsonl   # API de production (deploy/docker-compose.yml)
   last: 500
   retrain_on_drift: true           # drift détecté : lance le flow d'entraînement sur cette machine
   github_dispatch: true            # drift détecté : déclenche aussi le workflow CT sur GitHub (.github/workflows/ct.yml),
@@ -36,3 +37,4 @@ schedules:                         # cron, heure de la machine qui lance `python
   ingestion: "0 * * * *"           # toutes les heures
   training: "0 2 * * 0"            # dimanche à 2 h
   monitoring: "0 6 * * *"          # tous les jours à 6 h
+  monitoring_prod: "30 6 * * *"    # drift de la production, tous les jours à 6 h 30

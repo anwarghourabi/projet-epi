@@ -1,4 +1,4 @@
-# Prometheus lit les métriques de l'API et de la Pushgateway (scores de drift) toutes les 15 s.
+# Prometheus lit les métriques des API (dev, staging, production) et de la Pushgateway toutes les 15 s.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -7,12 +7,21 @@ rule_files:
   - /etc/prometheus/alerts.yml
 
 scrape_configs:
+  # Une même API dans trois environnements, distingués par le label env (filtre « Environnement » de Grafana).
+  # staging et production tournent dans leurs propres projets compose (deploy/docker-compose.yml) :
+  # Prometheus les joint par la machine hôte, sur les ports publiés 8001 et 8002.
   - job_name: epi-api
     metrics_path: /metrics
     static_configs:
       - targets: ["api:8000"]
+        labels: {env: dev}
+      - targets: ["host.docker.internal:8001"]
+        labels: {env: staging}
+      - targets: ["host.docker.internal:8002"]
+        labels: {env: production}
 
-  # Métriques poussées par src/monitoring/drift.py (job « epi-drift »)
+  # Métriques poussées par src/monitoring/drift.py (job « epi-drift »), les flows Prefect (« epi-pipelines »)
+  # et scripts/deploy.py (« epi-deployments » : version servie par staging et production)
   - job_name: pushgateway
     honor_labels: true
     static_configs:

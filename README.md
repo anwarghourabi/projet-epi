@@ -62,9 +62,10 @@ notebooks/         eda.ipynb (analyse exploratoire), train_colab.ipynb (entraîn
 monitoring/        configuration Prometheus (alertes) et Grafana (tableau de bord)
 src/monitoring/    drift.py (détection de drift avec Evidently)
 src/pipelines/     flows Prefect : ingestion.py, training.py, monitoring.py, serve.py (plannings)
-scripts/           simulate_traffic.py (trafic de démonstration), smoke_test.py (vérification après déploiement)
+scripts/           simulate_traffic.py (trafic de démonstration), smoke_test.py (vérification après déploiement),
+                   deploy.py (déploiement et rollback), model_registry.py (alias MLflow)
 deploy/            docker-compose.yml + staging.env / prod.env (déploiement des images GHCR)
-docs/              monitoring.md, pipelines.md, cicd.md
+docs/              monitoring.md, pipelines.md, cicd.md, deploiement.md
 configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle), pipeline.yaml (flows Prefect)
 Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
@@ -290,6 +291,7 @@ et l'UI Prefect utilisent tous deux le port 4200 : ne pas lancer les deux en mê
 | `docker-build.yml` | push sur main ou dev, ou manuel | build des images et lancement de toute la pile (API, interface, Prometheus, Grafana, Prefect) |
 | `cd.yml` | push sur dev ou main | **CD** : images publiées sur GHCR (`ghcr.io/anwarghourabi/projet-epi-api`), déploiement **staging** + smoke test, puis **production** après validation manuelle (main seulement) |
 | `ct.yml` | `data/raw.dvc` modifié sur dev, drift signalé par Prefect, ou manuel | **CT** : flow `epi-training` ; modèle accepté = pull request avec le nouveau `dvc.lock` |
+| `rollback.yml` | manuel | remet une version `sha-xxxxxxx` déjà publiée en staging ou en production (smoke test, puis tags déplacés) |
 
 Trois environnements : **dev** (`docker-compose.yml`, build local, ports 8000/8080), **staging** (image `:staging`,
 `deploy/staging.env`, ports 8001/8091) et **production** (image `:prod`, `deploy/prod.env`, ports 8002/8082).
@@ -297,6 +299,17 @@ Trois environnements : **dev** (`docker-compose.yml`, build local, ports 8000/80
 
 Secrets du dépôt : `DAGSHUB_USER`, `DAGSHUB_TOKEN`. Mise en place et détails : [docs/cicd.md](docs/cicd.md).
 
-## Prochaines étapes (projet MLOps)
+## Déploiement et rollback
 
-- Stratégie de rollback
+`scripts/deploy.py` déploie une image GHCR en staging ou en production, la vérifie avec le smoke test et
+revient automatiquement à la version précédente si elle échoue. Un retour arrière manuel tient en une commande :
+
+```powershell
+python scripts/deploy.py versions                      # versions publiées
+python scripts/deploy.py status                        # version servie par staging et production
+python scripts/deploy.py rollback --env production     # ou --to sha-xxxxxxx
+python scripts/model_registry.py list                  # versions MLflow et alias production
+```
+
+Prometheus et Grafana suivent aussi staging et production (filtre **Environnement**, ligne **Déploiements**),
+avec des alertes si une API déployée tombe ou si un déploiement est annulé. Détails : [docs/deploiement.md](docs/deploiement.md).

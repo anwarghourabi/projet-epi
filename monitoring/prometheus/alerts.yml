@@ -3,7 +3,7 @@ groups:
   - name: epi-service
     rules:
       - alert: EpiApiDown
-        expr: up{job="epi-api"} == 0
+        expr: up{job="epi-api", env="dev"} == 0
         for: 1m
         labels: {severity: critical}
         annotations:
@@ -15,24 +15,24 @@ groups:
         for: 1m
         labels: {severity: critical}
         annotations:
-          summary: "Modèle non chargé"
+          summary: "Modèle non chargé ({{ $labels.env }})"
           description: "L'API tourne mais répond 503 : vérifier MODEL_PATH et dvc pull."
 
       - alert: EpiHighLatency
-        expr: histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket[5m]))) > 1
+        expr: histogram_quantile(0.95, sum by (env, le) (rate(epi_inference_latency_seconds_bucket[5m]))) > 1
         for: 5m
         labels: {severity: warning}
         annotations:
-          summary: "Inférence lente (p95 > 1 s)"
+          summary: "Inférence lente en {{ $labels.env }} (p95 > 1 s)"
           description: "95 % des prédictions prennent plus d'une seconde depuis 5 minutes (p95 = {{ $value | humanize }} s)."
 
       - alert: EpiHighErrorRate
         expr: |
-          sum(rate(epi_requests_total{status!="200"}[5m])) / sum(rate(epi_requests_total[5m])) > 0.05
+          sum by (env) (rate(epi_requests_total{status!="200"}[5m])) / sum by (env) (rate(epi_requests_total[5m])) > 0.05
         for: 5m
         labels: {severity: warning}
         annotations:
-          summary: "Plus de 5 % de requêtes en erreur"
+          summary: "Plus de 5 % de requêtes en erreur ({{ $labels.env }})"
           description: "Taux d'erreur sur /predict : {{ $value | humanizePercentage }}."
 
   - name: epi-model
@@ -46,11 +46,11 @@ groups:
 
       - alert: EpiLowConfidence
         expr: |
-          sum(rate(epi_detection_confidence_sum[30m])) / sum(rate(epi_detection_confidence_count[30m])) < 0.5
+          sum by (env) (rate(epi_detection_confidence_sum[30m])) / sum by (env) (rate(epi_detection_confidence_count[30m])) < 0.5
         for: 15m
         labels: {severity: warning}
         annotations:
-          summary: "Confiance moyenne du modèle < 0,5"
+          summary: "Confiance moyenne du modèle < 0,5 ({{ $labels.env }})"
           description: "Le modèle hésite plus que d'habitude : signe possible de dégradation."
 
   - name: epi-pipelines
@@ -72,8 +72,37 @@ groups:
   - name: epi-securite
     rules:
       - alert: EpiManyMissingPPE
-        expr: sum(increase(epi_missing_ppe_total[10m])) > 20
+        expr: sum by (env) (increase(epi_missing_ppe_total[10m])) > 20
         labels: {severity: info}
         annotations:
-          summary: "Beaucoup d'EPI manquants détectés"
+          summary: "Beaucoup d'EPI manquants détectés ({{ $labels.env }})"
           description: "{{ $value | humanize }} EPI manquants détectés en 10 minutes sur le chantier."
+
+  # staging et production : versions déployées par scripts/deploy.py (voir docs/deploiement.md)
+  - name: epi-deploiement
+    rules:
+      - alert: EpiEnvironmentDown
+        # seulement pour un environnement réellement déployé (deploy.py pousse epi_deployment_info, stop l'efface)
+        expr: up{job="epi-api", env=~"staging|production"} == 0 and on (env) group by (env) (epi_deployment_info)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "L'API {{ $labels.env }} ne répond plus"
+          description: "Relancer la dernière version : python scripts/deploy.py rollback --env {{ $labels.env }}"
+
+      - alert: EpiDeploymentRolledBack
+        expr: epi_deployment_success == 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Déploiement annulé en {{ $labels.env }}"
+          description: "La nouvelle version a échoué au smoke test ; l'ancienne a été relancée. Voir python scripts/deploy.py history --env {{ $labels.env }}."
+
+      - alert: EpiStagingProdMismatch
+        # la prod sert une autre version que staging depuis plus d'une journée : une version testée attend
+        expr: |
+          count(count by (version) (epi_deployment_info{env=~"staging|production"})) > 1
+        for: 1d
+        labels: {severity: info}
+        annotations:
+          summary: "staging et production servent des versions différentes depuis 24 h"
+          description: "Une version validée en staging attend d'être promue (merge dev -> main)."

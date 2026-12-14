@@ -1,0 +1,99 @@
+# Retour arrière depuis GitHub : remet une version déjà publiée sur GHCR (sha-xxxxxxx) en staging ou en production.
+# Aucune reconstruction : l'image est celle qui a déjà passé la CI et le CD. On la relance, on la vérifie
+# (smoke test), puis on déplace le tag :staging ou :prod (et :latest) dessus. Tout serveur qui suit :prod
+# repasse donc sur l'ancienne version.
+# En production, les « Required reviewers » de l'environnement doivent approuver, comme pour un déploiement.
+# Versions disponibles : python scripts/deploy.py versions (ou l'onglet Packages du dépôt).
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environnement à ramener en arrière
+        type: choice
+        options: [production, staging]
+        default: production
+      version:
+        description: Version à remettre en service (ex. sha-2a889bf)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  rollback:
+    name: Rollback ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environment == 'production' && 'http://localhost:8082' || 'http://localhost:8091' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier que la version existe sur le registry
+        run: |
+          if ! [[ "$VERSION" =~ ^sha-[0-9a-f]{7}$ ]]; then
+            echo "::error::Version invalide « $VERSION » : attendu sha-xxxxxxx (7 caractères hexadécimaux)"
+            exit 1
+          fi
+          for app in api frontend; do
+            docker buildx imagetools inspect "$REGISTRY/projet-epi-$app:$VERSION" > /dev/null \
+              || { echo "::error::$REGISTRY/projet-epi-$app:$VERSION introuvable sur GHCR"; exit 1; }
+          done
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Version actuellement en service
+        id: before
+        run: |
+          TAG=${{ inputs.environment == 'production' && 'prod' || 'staging' }}
+          # APP_VERSION est inscrit dans l'image au build (ARG du backend/Dockerfile)
+          CURRENT=$(docker buildx imagetools inspect "$REGISTRY/projet-epi-api:$TAG" --format '{{ json .Image }}' | python3 -c '
+          import json, sys
+          img = json.load(sys.stdin)
+          if "config" not in img:  # index multi-plateforme : on prend linux/amd64
+              img = img.get("linux/amd64") or next(iter(img.values()))
+          env = dict(e.split("=", 1) for e in img["config"].get("Env", []))
+          print(env.get("APP_VERSION", "inconnue"))' || echo inconnue)
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "Avant : \`$TAG\` = \`$CURRENT\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Relancer l'ancienne version et la vérifier
+        env:
+          IMAGE_TAG: ${{ inputs.version }}
+        run: |
+          SHORT=${{ inputs.environment == 'production' && 'prod' || 'staging' }}   # deploy/prod.env, projet epi-prod
+          ENV_FILE=deploy/$SHORT.env
+          PORT=$(grep '^API_PORT=' $ENV_FILE | cut -d= -f2)
+          APP_ENV=$(grep '^APP_ENV=' $ENV_FILE | cut -d= -f2)
+          mkdir -p logs/$APP_ENV && chmod 777 logs/$APP_ENV
+          docker compose -f deploy/docker-compose.yml --env-file $ENV_FILE -p epi-$SHORT up -d --wait
+          pip install httpx pillow
+          python scripts/smoke_test.py --api http://localhost:$PORT --env $APP_ENV --version $VERSION
+
+      - name: Déplacer le tag de l'environnement
+        run: |
+          for app in api frontend; do
+            if [ "${{ inputs.environment }}" = production ]; then
+              docker buildx imagetools create -t $REGISTRY/projet-epi-$app:prod -t $REGISTRY/projet-epi-$app:latest \
+                $REGISTRY/projet-epi-$app:$VERSION
+            else
+              docker buildx imagetools create -t $REGISTRY/projet-epi-$app:staging $REGISTRY/projet-epi-$app:$VERSION
+            fi
+          done
+          echo "Après : ${{ inputs.environment }} = \`$VERSION\` (rollback depuis \`${{ steps.before.outputs.current }}\`)" >> "$GITHUB_STEP_SUMMARY"

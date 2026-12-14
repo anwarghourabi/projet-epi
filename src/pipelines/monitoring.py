@@ -45,10 +45,12 @@ def request_github_retraining(result: dict, repo: str, token: str) -> None:
 
 
 @flow(name="epi-monitoring", log_prints=True, **status_hooks("monitoring"))
-def monitoring_flow(retrain_on_drift: bool | None = None, quick: bool = False) -> dict:
+def monitoring_flow(retrain_on_drift: bool | None = None, quick: bool = False, log: str | None = None) -> dict:
+    """log : journal de prédictions analysé (défaut : celui de la config, l'API de dev).
+    Pour la production : logs/production/predictions.jsonl (déploiement drift-prod)."""
     cfg = load_config()
     mon = cfg["monitoring"]
-    result = detect_drift(mon["reference"], mon["log"], mon["last"], cfg["pushgateway"])
+    result = detect_drift(mon["reference"], log or mon["log"], mon["last"], cfg["pushgateway"])
     if "skipped" in result:
         print(f"Analyse sautée : {result['skipped']} ({result['n_images']} image(s)).")
         return {"drift": False, "retrained": False}

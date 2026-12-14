@@ -12,6 +12,7 @@ une raison passagère (réseau) et garde l'historique de chaque run avec ses log
  │ http://localhost:4200     │   :4200/api  │   epi-ingestion   (toutes les heures)     │
  └───────────────────────────┘              │   epi-training    (dimanche 2 h)          │
  ┌───────────────────────────┐              │   epi-monitoring  (tous les jours 6 h)    │
+ │                           │              │   epi-monitoring/drift-prod (6 h 30)      │
  │ pushgateway → prometheus  │◀── statut ───│   epi-training/demo-rapide (manuel)       │
  │ → grafana, alertes        │   + drift    └───────────────────────────────────────────┘
  └───────────────────────────┘
@@ -53,6 +54,9 @@ Paramètres : `quick` (entraînement de démo), `force`, `ingest`, `pull`.
    (rapport HTML, `reports/drift.json`, scores envoyés à la Pushgateway ; relancé 2 fois).
 2. Drift confirmé et `retrain_on_drift: true` : lance `epi-training` avec `force=True`.
 
+Le paramètre `log` choisit le journal analysé. Le déploiement `drift-prod` l'utilise pour surveiller l'API
+de production : `logs/production/predictions.jsonl` (`monitoring.log_production` dans `configs/pipeline.yaml`).
+
 ## Gestion des erreurs
 
 | Mécanisme | Où |
@@ -87,7 +91,7 @@ Plannings, seuils et mode démo : `configs/pipeline.yaml`.
 
 ## Scénario de démonstration
 
-1. Ouvrir http://localhost:4200 : onglet **Deployments**, les 4 déploiements et leurs plannings.
+1. Ouvrir http://localhost:4200 : onglet **Deployments**, les 5 déploiements et leurs plannings.
 2. Copier quelques images de `data/processed/images/test` (et leurs labels) dans `data/incoming/`, dont une
    avec un label invalide. Lancer `epi-ingestion/ingestion-horaire` (**Run → Quick run**) : les images valides
    rejoignent `data/raw`, l'invalide part dans `rejected/`.

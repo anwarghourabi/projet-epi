@@ -38,6 +38,8 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # accès aux API staging (8001) et prod (8002) lancées sur la machine
     depends_on:
       - api
       - pushgateway

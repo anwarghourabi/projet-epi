@@ -83,6 +83,16 @@ Sorties : `reports/drift_report.html` (rapport Evidently à ouvrir dans le navig
 | `EpiDataDrift` | drift global détecté | avertissement |
 | `EpiLowConfidence` | confiance moyenne < 0,5 pendant 15 min | avertissement |
 | `EpiManyMissingPPE` | plus de 20 EPI manquants en 10 min | information (métier) |
+| `EpiPipelineFailed` | dernier run d'un flow Prefect en échec | critique |
+| `EpiDriftCheckStale` | aucune analyse de drift depuis 2 jours | avertissement |
+| `EpiEnvironmentDown` | API staging ou production déployée qui ne répond plus depuis 1 min | critique |
+| `EpiDeploymentRolledBack` | déploiement annulé par le smoke test (rollback automatique) | avertissement |
+| `EpiStagingProdMismatch` | staging et production sur des versions différentes depuis 24 h | information |
+
+Prometheus lit les trois API (`dev`, `staging`, `production`) et leur ajoute un label `env` : les alertes de
+service sont calculées par environnement, et le filtre **Environnement** de Grafana s'applique aux panneaux
+de l'API. `EpiApiDown` ne concerne que l'API de dev ; staging et production ont `EpiEnvironmentDown`, active
+seulement quand l'environnement a été déployé par `scripts/deploy.py` (voir [deploiement.md](deploiement.md)).
 
 Elles sont visibles sur http://localhost:9090/alerts et dans le tableau « Alertes actives » de Grafana.
 
@@ -96,11 +106,13 @@ Elles sont visibles sur http://localhost:9090/alerts et dans le tableau « Alert
 4. **Entraînement** : `dvc repro` (sur Colab ou avec `Dockerfile.train`). Le run est suivi dans MLflow.
 5. **Validation** : l'étape `evaluate` ne promeut le nouveau modèle en *Production* que s'il fait mieux que
    l'actuel sur le test ; `tests/test_success_criteria.py` vérifie les seuils minimaux.
-6. **Déploiement** : `dvc push`, `git push`, puis reconstruction de l'image de l'API.
+6. **Déploiement** : `dvc push`, `git push` ; le workflow `cd` reconstruit l'image et la déploie en staging puis en
+   production. En cas de problème : `python scripts/deploy.py rollback --env production`.
 7. **Suivi** : vérifier dans Grafana que la confiance remonte et que le drift disparaît.
 
 Les étapes 3 à 5 sont automatisées par les flows Prefect (`epi-ingestion`, `epi-training`, `epi-monitoring`) :
-voir [pipelines.md](pipelines.md). Le déploiement (étape 6) le sera par GitHub Actions (phase M3).
+voir [pipelines.md](pipelines.md). Le déploiement (étape 6) est fait par GitHub Actions ([cicd.md](cicd.md)).
+Le drift de la production est analysé chaque jour par le déploiement Prefect `drift-prod`.
 
 ## Démonstration
 

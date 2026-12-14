@@ -59,6 +59,10 @@ docker-compose.yml API + interface
 .github/workflows/ ci-tests.yml, docker-build.yml
 tests/             tests des composants ML : nettoyage, split, sur-échantillonnage, modèle ONNX, critères de succès
 notebooks/         eda.ipynb (analyse exploratoire), train_colab.ipynb (entraînement GPU sur Google Colab)
+monitoring/        configuration Prometheus (alertes) et Grafana (tableau de bord)
+src/monitoring/    drift.py (détection de drift avec Evidently)
+scripts/           simulate_traffic.py (trafic de démonstration)
+docs/              monitoring.md
 configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle)
 Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
@@ -237,6 +241,19 @@ docker compose up --build
 Interface : http://localhost:8080 · API : http://localhost:8000/docs. Dans l'image, nginx sert l'interface Angular
 et relaie `/api/...` vers le conteneur de l'API. Arrêt : `docker compose down`.
 
+## Monitoring (Prometheus, Grafana, Evidently)
+
+`docker compose up -d --build` lance aussi Prometheus (http://localhost:9090), la Pushgateway et Grafana
+(http://localhost:3000, admin / admin), avec un tableau de bord et des règles d'alerte déjà configurés.
+
+- L'API expose ses métriques sur `/metrics` et journalise chaque prédiction en JSON dans `logs/predictions.jsonl`.
+- `python -m src.monitoring.drift --pushgateway localhost:9091` compare les images reçues à celles de
+  l'entraînement avec Evidently et écrit `reports/drift_report.html`.
+- `python scripts/simulate_traffic.py` envoie des images de test à l'API (options `--darken`, `--errors` pour
+  simuler un drift ou des erreurs).
+
+Détails, seuils, alertes et procédure de réentraînement : [docs/monitoring.md](docs/monitoring.md).
+
 ## Interface web (Angular)
 
 Voir `frontend/README.md`. En développement : `cd frontend`, `npm install`, `npm start` (http://localhost:4200),
@@ -254,7 +271,6 @@ avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent.
 
 ## Prochaines étapes (projet MLOps)
 
-- Monitoring : logs structurés des prédictions, Prometheus + Grafana, drift avec Evidently
 - Orchestration des pipelines avec Prefect
 - CD (images sur GitHub Container Registry, staging puis prod) et réentraînement automatique (CT)
 - Stratégie de rollback

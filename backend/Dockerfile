@@ -22,7 +22,7 @@ COPY backend/app ./backend/app
 COPY configs/api.yaml ./configs/api.yaml
 COPY models/best.onnx ./models/best.onnx
 COPY reports/metrics.json ./reports/metrics.json
-RUN useradd --create-home api && chown -R api /app
+RUN useradd --create-home api && mkdir -p /app/logs && chown -R api /app
 USER api
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \

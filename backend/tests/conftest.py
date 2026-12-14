@@ -1,6 +1,8 @@
 """Fixtures : un faux modèle ONNX au format YOLO11 pour tester l'API sans le vrai modèle (ni GPU, ni DVC)."""
-import io
 import importlib
+import io
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import onnx
@@ -47,6 +49,9 @@ def fake_model(tmp_path_factory):
 def make_client(monkeypatch, model_path, metrics_path=None):
     from fastapi.testclient import TestClient
     monkeypatch.setenv("MODEL_PATH", str(model_path))
+    # Journal des prédictions dans un dossier temporaire propre à chaque test
+    log_path = Path(tempfile.mkdtemp()) / "predictions.jsonl"
+    monkeypatch.setenv("PREDICTION_LOG", str(log_path))
     if metrics_path:
         monkeypatch.setenv("METRICS_PATH", str(metrics_path))
     import backend.app.main as main

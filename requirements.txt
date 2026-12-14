@@ -12,3 +12,7 @@ fastapi
 uvicorn
 python-multipart
 httpx
+# Monitoring : détection de drift et métriques Prometheus
+evidently==0.7.23
+pandas>=2.2,<3
+prometheus-client>=0.21

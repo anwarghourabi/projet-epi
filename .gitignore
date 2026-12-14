@@ -10,3 +10,6 @@ mlartifacts/
 
 # Secrets locaux (identifiants DagsHub pour Docker)
 .env*
+
+# Journal des prédictions de l API
+logs/*.jsonl*

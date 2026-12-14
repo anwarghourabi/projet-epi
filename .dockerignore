@@ -14,3 +14,5 @@ models/*.pt
 models/best_int8.onnx
 # L'interface a sa propre image (frontend/Dockerfile) ; node_modules pèse ~300 Mo
 frontend/
+# Journal des prédictions (monté en volume, pas copié dans l image)
+logs/

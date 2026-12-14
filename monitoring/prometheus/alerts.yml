@@ -1,0 +1,63 @@
+# Règles d'alerte, visibles sur http://localhost:9090/alerts et dans le tableau de bord Grafana.
+groups:
+  - name: epi-service
+    rules:
+      - alert: EpiApiDown
+        expr: up{job="epi-api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "L'API de détection ne répond plus"
+          description: "Prometheus n'arrive pas à lire /metrics depuis plus d'une minute."
+
+      - alert: EpiModelNotLoaded
+        expr: epi_model_loaded == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Modèle non chargé"
+          description: "L'API tourne mais répond 503 : vérifier MODEL_PATH et dvc pull."
+
+      - alert: EpiHighLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(epi_inference_latency_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Inférence lente (p95 > 1 s)"
+          description: "95 % des prédictions prennent plus d'une seconde depuis 5 minutes (p95 = {{ $value | humanize }} s)."
+
+      - alert: EpiHighErrorRate
+        expr: |
+          sum(rate(epi_requests_total{status!="200"}[5m])) / sum(rate(epi_requests_total[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Plus de 5 % de requêtes en erreur"
+          description: "Taux d'erreur sur /predict : {{ $value | humanizePercentage }}."
+
+  - name: epi-model
+    rules:
+      - alert: EpiDataDrift
+        expr: epi_data_drift_detected == 1
+        labels: {severity: warning}
+        annotations:
+          summary: "Drift détecté sur les images de production"
+          description: "Les images reçues ne ressemblent plus aux images d'entraînement : voir reports/drift_report.html et envisager un réentraînement."
+
+      - alert: EpiLowConfidence
+        expr: |
+          sum(rate(epi_detection_confidence_sum[30m])) / sum(rate(epi_detection_confidence_count[30m])) < 0.5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Confiance moyenne du modèle < 0,5"
+          description: "Le modèle hésite plus que d'habitude : signe possible de dégradation."
+
+  - name: epi-securite
+    rules:
+      - alert: EpiManyMissingPPE
+        expr: sum(increase(epi_missing_ppe_total[10m])) > 20
+        labels: {severity: info}
+        annotations:
+          summary: "Beaucoup d'EPI manquants détectés"
+          description: "{{ $value | humanize }} EPI manquants détectés en 10 minutes sur le chantier."

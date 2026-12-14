@@ -19,6 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY --from=builder /install /usr/local
 COPY backend/app ./backend/app
+COPY configs/api.yaml ./configs/api.yaml
 COPY models/best.onnx ./models/best.onnx
 COPY reports/metrics.json ./reports/metrics.json
 RUN useradd --create-home api && chown -R api /app

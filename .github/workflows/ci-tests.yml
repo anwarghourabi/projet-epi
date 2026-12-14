@@ -3,12 +3,12 @@ name: ci-tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 jobs:
   api:
-    name: API (pytest)
+    name: Tests Python (ML + API)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +18,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r backend/requirements-dev.txt
-      # Les tests de l'API utilisent un faux modèle ONNX : pas besoin des données ni de DVC.
-      # tests/test_split.py demande les images (650 Mo), il tourne en local après dvc pull.
-      - run: pytest backend/tests -q
+      # Les tests créent leur propre mini-dataset et un faux modèle ONNX : pas besoin des données ni de DVC.
+      # tests/test_split.py (vraies images) et tests/test_onnx_model.py (vrai modèle) sont sautés ici ;
+      # ils tournent en local après dvc pull.
+      - run: pytest -q -rs
 
   frontend:
     name: Interface (lint, tests, build)

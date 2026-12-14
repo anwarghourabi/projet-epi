@@ -1,0 +1,11 @@
+# Critères de succès du modèle, vérifiés par tests/test_success_criteria.py
+# sur reports/metrics.json (produit par l'étape DVC evaluate).
+# Un modèle qui ne les respecte pas ne doit pas partir en production.
+min:
+  test_mAP50_95: 0.60     # métrique principale (placement précis des boîtes)
+  test_mAP50: 0.80
+  test_precision: 0.85    # peu de fausses alertes
+  test_recall: 0.75       # peu d'EPI manquants oubliés
+  onnx_mAP50_95: 0.60     # l'export ONNX ne doit pas dégrader le modèle
+max:
+  latency_ms_onnx_fp32: 1000   # une image en moins d'une seconde sur CPU

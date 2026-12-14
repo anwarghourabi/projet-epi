@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import onnxruntime as ort
+import yaml
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,12 +25,30 @@ from .inference import ALERT_MESSAGES, Detector, build_alerts, draw_detections
 from .schemas import HealthResponse, ModelMetadata, PredictionResponse
 
 ROOT = Path(__file__).resolve().parents[2]
-MODEL_PATH = os.getenv("MODEL_PATH", str(ROOT / "models" / "best.onnx"))
-METRICS_PATH = os.getenv("METRICS_PATH", str(ROOT / "reports" / "metrics.json"))
-CONF = float(os.getenv("CONF_THRESHOLD", "0.25"))
-IOU = float(os.getenv("IOU_THRESHOLD", "0.7"))
-CONFLICT_IOU = float(os.getenv("CONFLICT_IOU", "0.45"))  # 1 = désactive la résolution des paires contradictoires
-MAX_UPLOAD_MB = float(os.getenv("MAX_UPLOAD_MB", "10"))
+CONFIG_PATH = Path(os.getenv("API_CONFIG", str(ROOT / "configs" / "api.yaml")))
+
+
+def load_config(path: Path = CONFIG_PATH) -> dict:
+    """Lit configs/api.yaml ; une variable d'environnement du même nom en majuscules l'emporte."""
+    cfg = {"model_path": "models/best.onnx", "metrics_path": "reports/metrics.json", "conf_threshold": 0.25,
+           "iou_threshold": 0.7, "conflict_iou": 0.45, "max_upload_mb": 10, "cors_origins": "*"}
+    if path.exists():
+        cfg.update(yaml.safe_load(path.read_text()) or {})
+    for key in cfg:
+        if os.getenv(key.upper()) is not None:
+            cfg[key] = os.environ[key.upper()]
+    for key in ("model_path", "metrics_path"):
+        cfg[key] = str(ROOT / cfg[key]) if not Path(cfg[key]).is_absolute() else cfg[key]
+    return cfg
+
+
+CONFIG = load_config()
+MODEL_PATH = CONFIG["model_path"]
+METRICS_PATH = CONFIG["metrics_path"]
+CONF = float(CONFIG["conf_threshold"])
+IOU = float(CONFIG["iou_threshold"])
+CONFLICT_IOU = float(CONFIG["conflict_iou"])
+MAX_UPLOAD_MB = float(CONFIG["max_upload_mb"])
 METRIC_KEYS = ["test_mAP50", "test_mAP50_95", "test_precision", "test_recall",
                "onnx_mAP50_95", "latency_ms_onnx_fp32"]
 
@@ -63,7 +82,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
+    allow_origins=str(CONFIG["cors_origins"]).split(","),
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Latency-Ms", "X-Alerts", "X-Model-Version"],

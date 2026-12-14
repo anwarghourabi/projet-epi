@@ -1,0 +1,31 @@
+# Image d'entraînement : rejoue tout le pipeline DVC (clean -> split -> train -> evaluate) dans un
+# environnement figé, sans Colab ni installation locale.
+#
+#   docker build -f Dockerfile.train -t epi-train .
+#   docker run --rm --env-file .env.train epi-train                       # pipeline complet
+#   docker run --rm --env-file .env.train epi-train dvc repro evaluate     # une seule étape
+#   docker run --rm --gpus all --env-file .env.train epi-train             # avec un GPU NVIDIA
+#
+# .env.train (jamais commité) contient DAGSHUB_USER, DAGSHUB_TOKEN et MLFLOW_TRACKING_URI.
+# Sans GPU l'entraînement est très lent : pour un essai rapide, ajouter
+#   -e EPOCHS=1 -e FRACTION=0.1
+FROM python:3.12-slim
+
+# libGL et glib : dépendances d'OpenCV (utilisé par Ultralytics) ; git : utilisé par DVC
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /workspace
+
+# Dépendances d'abord : cette couche reste en cache tant que requirements.txt ne change pas
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Code, paramètres et métadonnées DVC (les données elles-mêmes viennent de `dvc pull`)
+COPY . .
+
+COPY docker/train-entrypoint.sh /usr/local/bin/train-entrypoint
+RUN chmod +x /usr/local/bin/train-entrypoint
+ENTRYPOINT ["train-entrypoint"]
+CMD ["dvc", "repro"]

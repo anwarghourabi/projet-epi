@@ -14,6 +14,23 @@ Le modèle détecte sur une image de chantier 12 classes : les équipements de p
 | Suivi MLflow | https://dagshub.com/ghourabianwar7/projet-epi.mlflow |
 | Modèle enregistré | `epi-detector` (alias `production`) dans le Model Registry MLflow |
 
+## Objectif métier et critères de succès
+
+**Problème** : sur un chantier, repérer automatiquement sur une photo les ouvriers à qui il manque un EPI,
+pour qu'un responsable sécurité puisse réagir. Une absence ratée (faux négatif) est plus grave qu'une fausse alerte.
+
+Critères de succès, vérifiés automatiquement par `tests/test_success_criteria.py` à partir de `reports/metrics.json`
+(seuils dans `configs/success_criteria.yaml`) :
+
+| Métrique (jeu de test) | Seuil | Actuel |
+| --- | --- | --- |
+| mAP@[.5:.95] (métrique principale) | ≥ 0,60 | 0,629 |
+| mAP@0.5 | ≥ 0,80 | 0,846 |
+| Précision (peu de fausses alertes) | ≥ 0,85 | 0,895 |
+| Rappel (peu d'EPI manquants oubliés) | ≥ 0,75 | 0,802 |
+| mAP@[.5:.95] après export ONNX | ≥ 0,60 | 0,628 |
+| Latence ONNX FP32 sur CPU | ≤ 1 000 ms | 384 ms |
+
 ## Résultats actuels
 
 | Run MLflow | Modèle | Image | mAP@0.5 (val) | mAP@[.5:.95] (val) |
@@ -40,8 +57,10 @@ backend/Dockerfile image Docker multi-stage de l'API
 frontend/          interface Angular (Dockerfile + nginx)
 docker-compose.yml API + interface
 .github/workflows/ ci-tests.yml, docker-build.yml
-tests/             test_split.py (aucune image de val/test proche d'une image de train)
-notebooks/         train_colab.ipynb (entraînement GPU sur Google Colab)
+tests/             tests des composants ML : nettoyage, split, sur-échantillonnage, modèle ONNX, critères de succès
+notebooks/         eda.ipynb (analyse exploratoire), train_colab.ipynb (entraînement GPU sur Google Colab)
+configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle)
+Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
 params.yaml        tous les paramètres (split, entraînement, évaluation)
 ```
@@ -92,12 +111,35 @@ dvc pull
 ### 4. Vérifier que tout fonctionne
 
 ```powershell
-pytest -q                                   # tests du split et de l'API
+pytest -q                                   # tests des composants ML et de l'API
 uvicorn backend.app.main:app --reload       # lance l'API
 ```
 
 Ouvrez http://localhost:8000/docs : `GET /health` doit répondre `"model_loaded": true`.
 Testez `POST /predict` avec une image de `data\processed\images\test\`.
+
+## Branches Git
+
+| Branche | Rôle |
+| --- | --- |
+| `main` | version stable, ce qui est déployé ; on n'y pousse pas directement |
+| `dev` | intégration : chaque nouvelle fonctionnalité y arrive par pull request |
+| `feature/<nom>` | une branche par tâche (ex. `feature/monitoring`), créée depuis `dev` |
+
+```powershell
+git switch dev ; git pull
+git switch -c feature/ma-tache        # travailler, commit
+git push -u origin feature/ma-tache   # puis ouvrir une pull request vers dev sur GitHub
+```
+
+Quand `dev` est stable, une pull request `dev` → `main` publie la nouvelle version.
+La CI (`ci-tests.yml`) tourne sur chaque pull request : on ne fusionne que si elle est verte.
+
+## Analyse exploratoire des données
+
+`notebooks/eda.ipynb` (après `dvc pull data/processed`) : répartition des 12 classes, taille des boîtes,
+objets par image, luminosité / contraste / netteté des images et exemples annotés. Il écrit ses graphiques dans
+`reports/eda/` et `reports/eda_reference.json`, la référence qui servira à détecter le drift en production.
 
 ## Reproduire l'entraînement
 
@@ -125,6 +167,31 @@ python src/models/train.py --variant s --run-name yolo11s-800 --epochs 50 --imgs
 ```
 
 Sans ces variables, MLflow écrit en local dans `mlflow.db` (`mlflow ui --backend-store-uri sqlite:///mlflow.db`).
+
+### Entraînement dans Docker (sans Colab)
+
+`Dockerfile.train` fige l'environnement d'entraînement et rejoue tout le pipeline DVC.
+Créez d'abord un fichier `.env.train` (jamais commité) :
+
+```
+DAGSHUB_USER=<votre_utilisateur_dagshub>
+DAGSHUB_TOKEN=<votre_token_dagshub>
+MLFLOW_TRACKING_URI=https://dagshub.com/ghourabianwar7/projet-epi.mlflow
+```
+
+```powershell
+docker build -f Dockerfile.train -t epi-train .
+docker run --rm --env-file .env.train -e EPOCHS=1 -e FRACTION=0.1 epi-train   # essai rapide sur CPU
+docker run --rm --gpus all --env-file .env.train epi-train                   # entraînement complet (GPU NVIDIA)
+```
+
+### Pourquoi pas de validation croisée
+
+Une validation croisée en k plis demanderait k entraînements de 20 à 40 minutes sur GPU. Nous utilisons à la place
+un découpage fixe train / val / test (800 / 100 / 100) **par groupes pHash**, pour qu'aucune image quasi identique ne
+soit à la fois en entraînement et en évaluation, avec une graine fixe (42) pour que le découpage soit reproductible.
+Le jeu de test n'est utilisé qu'une fois par modèle candidat. L'écart faible entre validation (0,646) et test (0,629)
+montre que cette estimation est fiable.
 
 ### Version finale : évaluation, export ONNX et Model Registry
 
@@ -179,13 +246,15 @@ avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent.
 
 | Workflow | Déclencheur | Ce qu'il vérifie |
 | --- | --- | --- |
-| `ci-tests.yml` | chaque push sur main et chaque pull request | pytest de l'API (faux modèle ONNX) ; lint, tests et build de l'interface |
+| `ci-tests.yml` | chaque push sur main ou dev et chaque pull request | pytest des composants ML et de l'API (mini-dataset et faux modèle ONNX générés par les tests), critères de succès ; lint, tests et build de l'interface |
 | `docker-build.yml` | push sur main, ou lancement manuel | `dvc pull` du modèle, build des 2 images, `docker compose up`, appels à `/health` et `/api/health` |
 
 `docker-build.yml` a besoin de deux secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*) :
 `DAGSHUB_USER` et `DAGSHUB_TOKEN`.
 
-## Prochaines étapes
+## Prochaines étapes (projet MLOps)
 
-- Amélioration des classes « no_… » (sur-échantillonnage, YOLO11m)
-- Rapport final et soutenance
+- Monitoring : logs structurés des prédictions, Prometheus + Grafana, drift avec Evidently
+- Orchestration des pipelines avec Prefect
+- CD (images sur GitHub Container Registry, staging puis prod) et réentraînement automatique (CT)
+- Stratégie de rollback

@@ -2,3 +2,5 @@
 pytest==9.2.0
 httpx==0.28.1
 onnx==1.23.2
+# Tests des composants ML (tests/) : nettoyage, découpage, sur-échantillonnage
+imagehash==5.0.3

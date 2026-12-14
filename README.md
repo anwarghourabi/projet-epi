@@ -14,6 +14,19 @@ Le modèle détecte sur une image de chantier 12 classes : les équipements de p
 | Suivi MLflow | https://dagshub.com/ghourabianwar7/projet-epi.mlflow |
 | Modèle enregistré | `epi-detector` (alias `production`) dans le Model Registry MLflow |
 
+## Documentation
+
+| Document | Contenu |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | schéma d'ensemble, cycle de vie du modèle, composants, choix techniques |
+| [docs/api.md](docs/api.md) | routes, exemples, erreurs, configuration ([openapi.json](docs/openapi.json)) |
+| [docs/pipelines.md](docs/pipelines.md) | flows Prefect : ingestion, entraînement, surveillance du drift |
+| [docs/cicd.md](docs/cicd.md) | workflows GitHub Actions, environnements, mise en place |
+| [docs/deploiement.md](docs/deploiement.md) | déploiement, registry, rollback |
+| [docs/monitoring.md](docs/monitoring.md) | métriques, drift, alertes, procédure de réentraînement |
+| [docs/rapport-monitoring.md](docs/rapport-monitoring.md) | seuils retenus et résultats des tests de panne et de drift |
+| [docs/demo.md](docs/demo.md) | scénario de démonstration |
+
 ## Objectif métier et critères de succès
 
 **Problème** : sur un chantier, repérer automatiquement sur une photo les ouvriers à qui il manque un EPI,
@@ -63,9 +76,10 @@ monitoring/        configuration Prometheus (alertes) et Grafana (tableau de bor
 src/monitoring/    drift.py (détection de drift avec Evidently)
 src/pipelines/     flows Prefect : ingestion.py, training.py, monitoring.py, serve.py (plannings)
 scripts/           simulate_traffic.py (trafic de démonstration), smoke_test.py (vérification après déploiement),
-                   deploy.py (déploiement et rollback), model_registry.py (alias MLflow)
+                   deploy.py (déploiement et rollback), model_registry.py (alias MLflow),
+                   export_openapi.py (docs/openapi.json)
 deploy/            docker-compose.yml + staging.env / prod.env (déploiement des images GHCR)
-docs/              monitoring.md, pipelines.md, cicd.md, deploiement.md
+docs/              architecture, API (openapi.json), pipelines, CI/CD, déploiement, monitoring, démo
 configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle), pipeline.yaml (flows Prefect)
 Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate

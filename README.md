@@ -284,7 +284,7 @@ et l'UI Prefect utilisent tous deux le port 4200 : ne pas lancer les deux en mê
 
 | Workflow | Déclencheur | Ce qu'il vérifie |
 | --- | --- | --- |
-| `ci-tests.yml` | chaque push sur main ou dev et chaque pull request | pytest des composants ML et de l'API (mini-dataset et faux modèle ONNX générés par les tests), critères de succès ; lint, tests et build de l'interface |
+| `ci-tests.yml` | chaque push sur main ou dev et chaque pull request | pytest des composants ML et de l'API (mini-dataset et faux modèle ONNX générés par les tests), critères de succès ; flows Prefect dans un environnement séparé (`requirements-pipelines.txt`) ; lint, tests et build de l'interface |
 | `docker-build.yml` | push sur main ou dev, ou lancement manuel | `dvc pull` du modèle, build des images, `docker compose up`, appels à `/health`, `/api/health`, `/metrics`, Prometheus, Grafana et Prefect |
 
 `docker-build.yml` a besoin de deux secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*) :

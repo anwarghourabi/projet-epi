@@ -7,5 +7,3 @@ imagehash==5.0.3
 # Détection de drift (src/monitoring/drift.py) ; Evidently 0.7 ne supporte pas encore pandas 3
 evidently==0.7.23
 pandas==2.3.3
-# Flows Prefect (src/pipelines/), testés par tests/test_pipelines.py
-prefect==3.9.5

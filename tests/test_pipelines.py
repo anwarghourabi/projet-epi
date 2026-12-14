@@ -8,11 +8,13 @@ import os
 
 import pytest
 import yaml
-from prefect import task
-from prefect.testing.utilities import prefect_test_harness
 
-from src.pipelines import common, ingestion, monitoring, training
-from tests.conftest import NAMES, make_image
+pytest.importorskip("prefect", reason="pip install -r requirements-pipelines.txt (job CI « Tests pipelines Prefect »)")
+from prefect import task  # noqa: E402
+from prefect.testing.utilities import prefect_test_harness  # noqa: E402
+
+from src.pipelines import common, ingestion, monitoring, training  # noqa: E402
+from tests.conftest import NAMES, make_image  # noqa: E402
 
 os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
 CRITERIA = yaml.safe_load(open("configs/success_criteria.yaml"))

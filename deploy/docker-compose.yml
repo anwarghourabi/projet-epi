@@ -1,0 +1,29 @@
+# Déploiement des images publiées sur GitHub Container Registry (staging ou prod).
+# Pas de build ici : on lance exactement l'image testée par le workflow CD.
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/staging.env -p epi-staging up -d
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/prod.env    -p epi-prod    up -d
+# IMAGE_TAG choisit la version : staging, prod, ou un commit précis (sha-3f2a1bc) pour revenir en arrière.
+name: epi-${APP_ENV:-staging}
+
+services:
+  api:
+    image: ${REGISTRY:-ghcr.io/anwarghourabi}/projet-epi-api:${IMAGE_TAG:-staging}
+    ports:
+      - "${API_PORT:-8001}:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-staging}
+      CONF_THRESHOLD: ${CONF_THRESHOLD:-0.25}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      PREDICTION_LOG: /app/logs/predictions.jsonl
+    volumes:
+      - ../logs/${APP_ENV:-staging}:/app/logs      # un journal de prédictions par environnement
+    restart: unless-stopped
+
+  frontend:
+    image: ${REGISTRY:-ghcr.io/anwarghourabi}/projet-epi-frontend:${IMAGE_TAG:-staging}
+    ports:
+      - "${WEB_PORT:-8081}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

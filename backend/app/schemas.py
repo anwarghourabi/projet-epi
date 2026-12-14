@@ -43,6 +43,9 @@ class HealthResponse(Strict):
     model_version: str | None
     gpu_available: bool
     execution_provider: str | None
+    environment: str = Field(..., description="dev, staging ou production (variable APP_ENV)", examples=["production"])
+    app_version: str = Field(..., description="Commit Git de l'image Docker (variable APP_VERSION)",
+                             examples=["sha-3f2a1bc"])
 
 
 class ModelMetadata(Strict):

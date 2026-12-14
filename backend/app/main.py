@@ -45,7 +45,7 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     """Lit configs/api.yaml ; une variable d'environnement du même nom en majuscules l'emporte."""
     cfg = {"model_path": "models/best.onnx", "metrics_path": "reports/metrics.json", "conf_threshold": 0.25,
            "iou_threshold": 0.7, "conflict_iou": 0.45, "max_upload_mb": 10, "cors_origins": "*",
-           "prediction_log": "logs/predictions.jsonl"}
+           "prediction_log": "logs/predictions.jsonl", "app_env": "dev", "app_version": "local"}
     if path.exists():
         cfg.update(yaml.safe_load(path.read_text()) or {})
     for key in cfg:
@@ -193,6 +193,8 @@ def health(request: Request) -> HealthResponse:
         model_version=detector.version if detector else None,
         gpu_available="CUDAExecutionProvider" in ort.get_available_providers(),
         execution_provider=detector.provider if detector else None,
+        environment=str(CONFIG["app_env"]),
+        app_version=str(CONFIG["app_version"]),
     )
 
 

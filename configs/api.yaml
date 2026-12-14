@@ -9,3 +9,5 @@ conflict_iou: 0.45                  # (CONFLICT_IOU) 1 = désactive la résoluti
 max_upload_mb: 10                   # (MAX_UPLOAD_MB) taille maximale d'une image envoyée
 cors_origins: "*"                   # (CORS_ORIGINS) origines autorisées, séparées par des virgules
 prediction_log: logs/predictions.jsonl  # (PREDICTION_LOG) journal JSON des prédictions, lu par la détection de drift
+app_env: dev                        # (APP_ENV) environnement : dev, staging ou production, affiché par /health
+app_version: local                  # (APP_VERSION) commit Git de l'image, fixé au build par le workflow CD

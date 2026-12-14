@@ -56,14 +56,15 @@ backend/tests/     tests de l'API (faux modèle ONNX, pas besoin des données)
 backend/Dockerfile image Docker multi-stage de l'API
 frontend/          interface Angular (Dockerfile + nginx)
 docker-compose.yml API, interface, Prometheus, Pushgateway, Grafana, serveur Prefect
-.github/workflows/ ci-tests.yml, docker-build.yml
+.github/workflows/ ci-tests.yml, docker-build.yml, cd.yml, ct.yml
 tests/             tests des composants ML : nettoyage, split, sur-échantillonnage, modèle ONNX, critères de succès
 notebooks/         eda.ipynb (analyse exploratoire), train_colab.ipynb (entraînement GPU sur Google Colab)
 monitoring/        configuration Prometheus (alertes) et Grafana (tableau de bord)
 src/monitoring/    drift.py (détection de drift avec Evidently)
 src/pipelines/     flows Prefect : ingestion.py, training.py, monitoring.py, serve.py (plannings)
-scripts/           simulate_traffic.py (trafic de démonstration)
-docs/              monitoring.md, pipelines.md
+scripts/           simulate_traffic.py (trafic de démonstration), smoke_test.py (vérification après déploiement)
+deploy/            docker-compose.yml + staging.env / prod.env (déploiement des images GHCR)
+docs/              monitoring.md, pipelines.md, cicd.md
 configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle), pipeline.yaml (flows Prefect)
 Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
@@ -139,6 +140,7 @@ git push -u origin feature/ma-tache   # puis ouvrir une pull request vers dev su
 
 Quand `dev` est stable, une pull request `dev` → `main` publie la nouvelle version.
 La CI (`ci-tests.yml`) tourne sur chaque pull request : on ne fusionne que si elle est verte.
+Un push sur `dev` déploie en staging ; la fusion dans `main` déploie en production après validation (`cd.yml`).
 
 ## Analyse exploratoire des données
 
@@ -280,17 +282,21 @@ Voir `frontend/README.md`. En développement : `cd frontend`, `npm install`, `np
 avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent. Le serveur de développement Angular
 et l'UI Prefect utilisent tous deux le port 4200 : ne pas lancer les deux en même temps.
 
-## Intégration continue (GitHub Actions)
+## CI/CD/CT (GitHub Actions)
 
-| Workflow | Déclencheur | Ce qu'il vérifie |
+| Workflow | Déclencheur | Rôle |
 | --- | --- | --- |
-| `ci-tests.yml` | chaque push sur main ou dev et chaque pull request | pytest des composants ML et de l'API (mini-dataset et faux modèle ONNX générés par les tests), critères de succès ; flows Prefect dans un environnement séparé (`requirements-pipelines.txt`) ; lint, tests et build de l'interface |
-| `docker-build.yml` | push sur main ou dev, ou lancement manuel | `dvc pull` du modèle, build des images, `docker compose up`, appels à `/health`, `/api/health`, `/metrics`, Prometheus, Grafana et Prefect |
+| `ci-tests.yml` | push sur main ou dev, pull request | **CI** : lint `ruff`, tests unitaires ML + API, tests d'intégration (contrat des réponses, latence), flows Prefect, interface Angular |
+| `docker-build.yml` | push sur main ou dev, ou manuel | build des images et lancement de toute la pile (API, interface, Prometheus, Grafana, Prefect) |
+| `cd.yml` | push sur dev ou main | **CD** : images publiées sur GHCR (`ghcr.io/anwarghourabi/projet-epi-api`), déploiement **staging** + smoke test, puis **production** après validation manuelle (main seulement) |
+| `ct.yml` | `data/raw.dvc` modifié sur dev, drift signalé par Prefect, ou manuel | **CT** : flow `epi-training` ; modèle accepté = pull request avec le nouveau `dvc.lock` |
 
-`docker-build.yml` a besoin de deux secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*) :
-`DAGSHUB_USER` et `DAGSHUB_TOKEN`.
+Trois environnements : **dev** (`docker-compose.yml`, build local, ports 8000/8080), **staging** (image `:staging`,
+`deploy/staging.env`, ports 8001/8081) et **production** (image `:prod`, `deploy/prod.env`, ports 8002/8082).
+`GET /health` indique l'environnement et le commit de l'image.
+
+Secrets du dépôt : `DAGSHUB_USER`, `DAGSHUB_TOKEN`. Mise en place et détails : [docs/cicd.md](docs/cicd.md).
 
 ## Prochaines étapes (projet MLOps)
 
-- CD (images sur GitHub Container Registry, staging puis prod) et réentraînement automatique (CT)
 - Stratégie de rollback

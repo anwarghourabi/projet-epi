@@ -1,0 +1,12 @@
+# Lint Python (job « Lint » de .github/workflows/ci-tests.yml) : ruff check .
+line-length = 120
+extend-exclude = ["notebooks", "frontend", "runs"]
+
+[lint]
+select = ["E", "F", "W", "I"]   # erreurs de style, erreurs Python (imports inutilisés, noms inconnus), ordre des imports
+
+[lint.per-file-ignores]
+# Fichiers suivis par DVC (dépendances de dvc.yaml) : les modifier relancerait tout l'entraînement
+"src/data/split.py" = ["I001", "E741"]
+# Tableau de valeurs du faux modèle, plus lisible avec plusieurs instructions par ligne
+"backend/tests/conftest.py" = ["E702"]

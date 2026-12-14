@@ -1,4 +1,5 @@
-# Tests à chaque push et pull request : API (pytest) et interface (lint, tests, build).
+# Tests à chaque push et pull request : lint Python, tests ML + API (unitaires et intégration),
+# flows Prefect, interface (lint, tests, build).
 name: ci-tests
 
 on:
@@ -7,6 +8,18 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    name: Lint Python (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      # Règles et exceptions dans ruff.toml ; --output-format github annote les lignes fautives dans la PR
+      - run: ruff check . --output-format github
+
   api:
     name: Tests Python (ML + API)
     runs-on: ubuntu-latest

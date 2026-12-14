@@ -1,25 +1,25 @@
 {
-  "timestamp": "2026-12-14T13:03:40+00:00",
-  "n_images": 100,
-  "n_detections": 1357,
+  "timestamp": "2026-12-14T16:07:46+00:00",
+  "n_images": 300,
+  "n_detections": 4067,
   "columns": {
     "brightness": {
-      "score": 3.0223,
+      "score": 2.0438,
       "threshold": 0.3,
       "drift": true
     },
     "contrast": {
-      "score": 3.6175,
+      "score": 2.4173,
       "threshold": 0.3,
       "drift": true
     },
     "sharpness": {
-      "score": 1.9601,
+      "score": 1.3537,
       "threshold": 0.3,
       "drift": true
     },
     "predicted_classes": {
-      "score": 0.0429,
+      "score": 0.0421,
       "threshold": 0.1,
       "drift": false
     }

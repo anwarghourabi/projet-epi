@@ -31,6 +31,7 @@ def prefect_server():
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("PUSHGATEWAY", "")                       # pas de Pushgateway pendant les tests
+    monkeypatch.delenv("GITHUB_CT_TOKEN", raising=False)        # jamais d'appel réel à GitHub
     monkeypatch.setattr(common, "STATE_PATH", tmp_path / "state.json")
 
 
@@ -196,6 +197,36 @@ def test_monitoring_triggers_retraining_on_drift(monkeypatch, drift, retrain, ex
     result = monitoring.monitoring_flow(retrain_on_drift=retrain)
     assert result["retrained"] is expected
     assert launched == ([{"quick": False, "force": True}] if expected else [])
+
+
+class FakeResponse:
+    status = 204
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+@pytest.mark.parametrize("token,expected", [("ghp_test", True), (None, False)])
+def test_monitoring_dispatches_github_ct_on_drift(monkeypatch, token, expected):
+    sent = []
+    if token:
+        monkeypatch.setenv("GITHUB_CT_TOKEN", token)
+    else:
+        monkeypatch.delenv("GITHUB_CT_TOKEN", raising=False)
+    monkeypatch.setattr(monitoring, "detect_drift", task(lambda *a: drift_result(True)))
+    monkeypatch.setattr(monitoring.urllib.request, "urlopen", lambda req, timeout: sent.append(req) or FakeResponse())
+    result = monitoring.monitoring_flow(retrain_on_drift=False)
+    assert result["github_ct"] is expected
+    if expected:
+        req = sent[0]
+        assert req.full_url == "https://api.github.com/repos/anwarghourabi/projet-epi/dispatches"
+        assert req.get_header("Authorization") == "Bearer ghp_test"
+        assert json.loads(req.data)["event_type"] == "drift-detected"
+    else:
+        assert sent == []
 
 
 def test_monitoring_without_prediction_log(monkeypatch, tmp_path):

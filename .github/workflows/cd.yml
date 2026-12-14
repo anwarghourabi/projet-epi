@@ -1,0 +1,136 @@
+# Livraison continue : construit les images, les publie sur GitHub Container Registry (GHCR),
+# les déploie en staging, puis en production après validation manuelle.
+#
+#   push sur dev  -> build -> staging (tag :staging)
+#   push sur main -> build -> staging -> [validation dans GitHub] -> production (tags :prod et :latest)
+#
+# Chaque image porte aussi le tag du commit (sha-xxxxxxx) : c'est lui qu'on redéploie pour revenir en arrière.
+# Prérequis (une fois) : secrets DAGSHUB_USER et DAGSHUB_TOKEN ; environnements « staging » et « production »
+# dans Settings > Environments, avec un « Required reviewer » sur production (voir docs/cicd.md).
+name: cd
+
+on:
+  push:
+    branches: [main, dev]
+    paths-ignore: ["**.md", "docs/**", "notebooks/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  build:
+    name: Build et publication des images
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Récupérer le modèle avec DVC
+        env:
+          DAGSHUB_USER: ${{ secrets.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          pip install "dvc>=3.50"
+          dvc remote modify origin --local auth basic
+          dvc remote modify origin --local user "$DAGSHUB_USER"
+          dvc remote modify origin --local password "$DAGSHUB_TOKEN"
+          dvc pull models/best.onnx
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier
+        run: |
+          TAG=${{ steps.tag.outputs.tag }}
+          docker build -f backend/Dockerfile --build-arg APP_VERSION=$TAG -t $REGISTRY/projet-epi-api:$TAG .
+          docker build -t $REGISTRY/projet-epi-frontend:$TAG frontend
+          docker push $REGISTRY/projet-epi-api:$TAG
+          docker push $REGISTRY/projet-epi-frontend:$TAG
+          echo "Images publiées : \`$REGISTRY/projet-epi-api:$TAG\`, \`$REGISTRY/projet-epi-frontend:$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+  staging:
+    name: Déploiement staging
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: http://localhost:8081
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Le runner joue le rôle du serveur de staging : on y lance l'image publiée, puis le smoke test
+      - name: Déployer l'image du commit
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          mkdir -p logs/staging && chmod 777 logs/staging
+          docker compose -f deploy/docker-compose.yml --env-file deploy/staging.env -p epi-staging up -d --wait
+      - name: Smoke test
+        run: |
+          pip install httpx pillow
+          python scripts/smoke_test.py --api http://localhost:8001 --env staging --version ${{ needs.build.outputs.tag }}
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/staging.env -p epi-staging logs
+      - name: Promouvoir l'image en staging
+        run: |
+          for app in api frontend; do
+            docker buildx imagetools create -t $REGISTRY/projet-epi-$app:staging \
+              $REGISTRY/projet-epi-$app:${{ needs.build.outputs.tag }}
+          done
+          echo "Staging = \`${{ needs.build.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Déploiement production
+    needs: [build, staging]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Les « Required reviewers » de l'environnement production doivent approuver avant que ce job démarre
+    environment:
+      name: production
+      url: http://localhost:8082
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Déployer et vérifier avec la configuration de prod
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          mkdir -p logs/production && chmod 777 logs/production
+          docker compose -f deploy/docker-compose.yml --env-file deploy/prod.env -p epi-prod up -d --wait
+          pip install httpx pillow
+          python scripts/smoke_test.py --api http://localhost:8002 --env production --version $IMAGE_TAG
+      - name: Promouvoir l'image en production
+        run: |
+          for app in api frontend; do
+            docker buildx imagetools create -t $REGISTRY/projet-epi-$app:prod -t $REGISTRY/projet-epi-$app:latest \
+              $REGISTRY/projet-epi-$app:${{ needs.build.outputs.tag }}
+          done
+          echo "Production = \`${{ needs.build.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"

@@ -13,6 +13,8 @@ mlartifacts/
 
 # Journal des prédictions de l API
 logs/*.jsonl*
+# Journaux des environnements staging et production (deploy/docker-compose.yml)
+logs/*/
 
 # Nouvelles images en attente d'ingestion (versionnées par DVC une fois dans data/raw)
 data/incoming/

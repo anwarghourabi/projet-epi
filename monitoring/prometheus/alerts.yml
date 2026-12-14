@@ -53,6 +53,22 @@ groups:
           summary: "Confiance moyenne du modèle < 0,5"
           description: "Le modèle hésite plus que d'habitude : signe possible de dégradation."
 
+  - name: epi-pipelines
+    rules:
+      - alert: EpiPipelineFailed
+        expr: epi_pipeline_last_status == 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Le flow Prefect {{ $labels.flow }} a échoué"
+          description: "Voir le run en échec dans l'UI Prefect (http://localhost:4200)."
+
+      - alert: EpiDriftCheckStale
+        expr: time() - epi_drift_last_run_timestamp_seconds > 2 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: "Pas d'analyse de drift depuis plus de 2 jours"
+          description: "Le flow epi-monitoring planifié ne tourne plus : vérifier `python -m src.pipelines.serve`."
+
   - name: epi-securite
     rules:
       - alert: EpiManyMissingPPE

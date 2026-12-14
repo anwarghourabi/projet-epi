@@ -55,15 +55,16 @@ backend/app/       API FastAPI : main.py (routes), inference.py (ONNX Runtime + 
 backend/tests/     tests de l'API (faux modèle ONNX, pas besoin des données)
 backend/Dockerfile image Docker multi-stage de l'API
 frontend/          interface Angular (Dockerfile + nginx)
-docker-compose.yml API + interface
+docker-compose.yml API, interface, Prometheus, Pushgateway, Grafana, serveur Prefect
 .github/workflows/ ci-tests.yml, docker-build.yml
 tests/             tests des composants ML : nettoyage, split, sur-échantillonnage, modèle ONNX, critères de succès
 notebooks/         eda.ipynb (analyse exploratoire), train_colab.ipynb (entraînement GPU sur Google Colab)
 monitoring/        configuration Prometheus (alertes) et Grafana (tableau de bord)
 src/monitoring/    drift.py (détection de drift avec Evidently)
+src/pipelines/     flows Prefect : ingestion.py, training.py, monitoring.py, serve.py (plannings)
 scripts/           simulate_traffic.py (trafic de démonstration)
-docs/              monitoring.md
-configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle)
+docs/              monitoring.md, pipelines.md
+configs/           api.yaml (réglages de l'API), success_criteria.yaml (seuils du modèle), pipeline.yaml (flows Prefect)
 Dockerfile.train   image d'entraînement qui rejoue `dvc repro` (+ docker/train-entrypoint.sh)
 dvc.yaml           pipeline clean -> split -> train -> evaluate
 params.yaml        tous les paramètres (split, entraînement, évaluation)
@@ -254,23 +255,42 @@ et relaie `/api/...` vers le conteneur de l'API. Arrêt : `docker compose down`.
 
 Détails, seuils, alertes et procédure de réentraînement : [docs/monitoring.md](docs/monitoring.md).
 
+## Orchestration (Prefect)
+
+Trois flows Prefect enchaînent les étapes du cycle de vie du modèle :
+
+| Flow | Planning | Rôle |
+| --- | --- | --- |
+| `epi-ingestion` | toutes les heures | valide les nouvelles images de `data/incoming/`, les ajoute à `data/raw`, `dvc add` |
+| `epi-training` | dimanche 2 h | ingestion, `dvc repro`, critères de succès, promotion ou retour à l'ancien modèle |
+| `epi-monitoring` | tous les jours 6 h | drift Evidently, scores vers Grafana, ré-entraînement si drift |
+
+```powershell
+prefect config set PREFECT_API_URL=http://localhost:4200/api   # une seule fois
+docker compose up -d prefect pushgateway                       # UI Prefect : http://localhost:4200
+python -m src.pipelines.serve                                  # exécute les runs planifiés (laisser ouvert)
+```
+
+Démo : dans l'UI, déploiement `epi-training/demo-rapide`, bouton **Run** (entraînement d'une époque, rejeté par
+les critères de succès, puis retour automatique au modèle en production). Détails : [docs/pipelines.md](docs/pipelines.md).
+
 ## Interface web (Angular)
 
 Voir `frontend/README.md`. En développement : `cd frontend`, `npm install`, `npm start` (http://localhost:4200),
-avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent.
+avec l'API lancée par uvicorn. Prérequis : Node.js 22.14 ou plus récent. Le serveur de développement Angular
+et l'UI Prefect utilisent tous deux le port 4200 : ne pas lancer les deux en même temps.
 
 ## Intégration continue (GitHub Actions)
 
 | Workflow | Déclencheur | Ce qu'il vérifie |
 | --- | --- | --- |
 | `ci-tests.yml` | chaque push sur main ou dev et chaque pull request | pytest des composants ML et de l'API (mini-dataset et faux modèle ONNX générés par les tests), critères de succès ; lint, tests et build de l'interface |
-| `docker-build.yml` | push sur main, ou lancement manuel | `dvc pull` du modèle, build des 2 images, `docker compose up`, appels à `/health` et `/api/health` |
+| `docker-build.yml` | push sur main ou dev, ou lancement manuel | `dvc pull` du modèle, build des images, `docker compose up`, appels à `/health`, `/api/health`, `/metrics`, Prometheus, Grafana et Prefect |
 
 `docker-build.yml` a besoin de deux secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*) :
 `DAGSHUB_USER` et `DAGSHUB_TOKEN`.
 
 ## Prochaines étapes (projet MLOps)
 
-- Orchestration des pipelines avec Prefect
 - CD (images sur GitHub Container Registry, staging puis prod) et réentraînement automatique (CT)
 - Stratégie de rollback

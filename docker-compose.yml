@@ -3,6 +3,7 @@
 #   docker compose up --build
 # Interface : http://localhost:8080   ·   API (docs) : http://localhost:8000/docs
 # Prometheus : http://localhost:9090  ·   Grafana : http://localhost:3000 (admin / admin)
+# Prefect (UI des flows) : http://localhost:4200 ; les flows tournent sur la machine : python -m src.pipelines.serve
 services:
   api:
     build:
@@ -67,6 +68,26 @@ services:
       - prometheus
     restart: unless-stopped
 
+  # Serveur et UI Prefect : historique des runs, plannings, logs. Les flows (src/pipelines/) s'exécutent
+  # sur la machine hôte, qui a les données, DVC et Git : python -m src.pipelines.serve
+  prefect:
+    image: prefecthq/prefect:3.9.5-python3.12
+    command: prefect server start --host 0.0.0.0
+    ports:
+      - "4200:4200"
+    environment:
+      PREFECT_UI_API_URL: http://localhost:4200/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+    volumes:
+      - prefect-data:/root/.prefect      # base SQLite : runs et déploiements conservés
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
 volumes:
+  prefect-data:
   prometheus-data:
   grafana-data:

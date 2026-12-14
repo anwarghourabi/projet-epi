@@ -1,4 +1,4 @@
-# Construit les images, lance docker compose (API, interface, Prometheus, Grafana) et vérifie que tout répond.
+# Construit les images, lance docker compose (API, interface, Prometheus, Grafana, Prefect) et vérifie que tout répond.
 # Le modèle (models/best.onnx) vient de DagsHub par DVC : ajouter les secrets du dépôt
 # DAGSHUB_USER et DAGSHUB_TOKEN (Settings > Secrets and variables > Actions).
 name: docker-build
@@ -52,6 +52,7 @@ jobs:
           test -s logs/predictions.jsonl
           for i in $(seq 1 30); do curl -fsS http://localhost:9090/-/ready && break; sleep 2; done
           for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && break; sleep 2; done
+          curl -fsS http://localhost:4200/api/health       # serveur Prefect (healthcheck attendu par --wait)
           sleep 20   # laisse Prometheus lire /metrics au moins une fois
           curl -fsS 'http://localhost:9090/api/v1/query?query=epi_model_loaded' | grep -q '"1"'
 

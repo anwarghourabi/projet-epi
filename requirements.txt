@@ -16,3 +16,5 @@ httpx
 evidently==0.7.23
 pandas>=2.2,<3
 prometheus-client>=0.21
+# Orchestration : flows Prefect (src/pipelines/)
+prefect==3.9.5

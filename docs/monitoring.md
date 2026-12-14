@@ -99,7 +99,8 @@ Elles sont visibles sur http://localhost:9090/alerts et dans le tableau « Alert
 6. **Déploiement** : `dvc push`, `git push`, puis reconstruction de l'image de l'API.
 7. **Suivi** : vérifier dans Grafana que la confiance remonte et que le drift disparaît.
 
-Les étapes 2 à 6 seront automatisées par Prefect (phase M2) et GitHub Actions (phase M3).
+Les étapes 3 à 5 sont automatisées par les flows Prefect (`epi-ingestion`, `epi-training`, `epi-monitoring`) :
+voir [pipelines.md](pipelines.md). Le déploiement (étape 6) le sera par GitHub Actions (phase M3).
 
 ## Démonstration
 

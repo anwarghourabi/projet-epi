@@ -1,0 +1,577 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de détection des EPI",
+    "description": "Détecte casques, gilets, gants, lunettes, bottes et leur absence sur une image de chantier (YOLO11s exporté en ONNX).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Metrics",
+        "description": "Métriques Prometheus : requêtes, latence, détections par classe, EPI manquants, confiance, luminosité.",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Métriques au format Prometheus",
+            "content": {
+              "text/plain": {}
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "summary": "Health",
+        "description": "État du service : modèle chargé ou non, GPU disponible, version du modèle.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/metadata": {
+      "get": {
+        "tags": [
+          "Modèle"
+        ],
+        "summary": "Model Metadata",
+        "description": "Nom, architecture, classes, seuils et métriques de test du modèle servi.",
+        "operationId": "model_metadata_model_metadata_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelMetadata"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict": {
+      "post": {
+        "tags": [
+          "Prédiction"
+        ],
+        "summary": "Predict",
+        "description": "Détecte les EPI sur l'image et renvoie les boîtes, les alertes et la latence serveur.",
+        "operationId": "predict_predict_post",
+        "parameters": [
+          {
+            "name": "conf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Seuil de confiance (défaut 0,25)",
+              "title": "Conf"
+            },
+            "description": "Seuil de confiance (défaut 0,25)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_predict_predict_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict/visualize": {
+      "post": {
+        "tags": [
+          "Prédiction"
+        ],
+        "summary": "Predict Visualize",
+        "description": "Renvoie l'image avec les boîtes dessinées (vert = EPI porté, rouge = EPI manquant).",
+        "operationId": "predict_visualize_predict_visualize_post",
+        "parameters": [
+          {
+            "name": "conf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conf"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_predict_visualize_predict_visualize_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image annotée",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Alert": {
+        "properties": {
+          "class_name": {
+            "type": "string",
+            "title": "Class Name",
+            "examples": [
+              "no_helmet"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Count"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "examples": [
+              "2 personne sans casque"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "class_name",
+          "count",
+          "message"
+        ],
+        "title": "Alert"
+      },
+      "BBox": {
+        "properties": {
+          "x1": {
+            "type": "number",
+            "title": "X1",
+            "description": "Bord gauche, en pixels de l'image envoyée"
+          },
+          "y1": {
+            "type": "number",
+            "title": "Y1",
+            "description": "Bord haut"
+          },
+          "x2": {
+            "type": "number",
+            "title": "X2",
+            "description": "Bord droit"
+          },
+          "y2": {
+            "type": "number",
+            "title": "Y2",
+            "description": "Bord bas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2"
+        ],
+        "title": "BBox"
+      },
+      "Body_predict_predict_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Image JPEG ou PNG"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_predict_predict_post"
+      },
+      "Body_predict_visualize_predict_visualize_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Image JPEG ou PNG"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_predict_visualize_predict_visualize_post"
+      },
+      "Box": {
+        "properties": {
+          "class_id": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Class Id"
+          },
+          "class_name": {
+            "type": "string",
+            "title": "Class Name",
+            "examples": [
+              "helmet"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "bbox": {
+            "$ref": "#/components/schemas/BBox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "class_id",
+          "class_name",
+          "confidence",
+          "bbox"
+        ],
+        "title": "Box"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "examples": [
+              "ok"
+            ]
+          },
+          "model_loaded": {
+            "type": "boolean",
+            "title": "Model Loaded"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "gpu_available": {
+            "type": "boolean",
+            "title": "Gpu Available"
+          },
+          "execution_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Provider"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment",
+            "description": "dev, staging ou production (variable APP_ENV)",
+            "examples": [
+              "production"
+            ]
+          },
+          "app_version": {
+            "type": "string",
+            "title": "App Version",
+            "description": "Commit Git de l'image Docker (variable APP_VERSION)",
+            "examples": [
+              "sha-3f2a1bc"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "model_loaded",
+          "model_version",
+          "gpu_available",
+          "execution_provider",
+          "environment",
+          "app_version"
+        ],
+        "title": "HealthResponse"
+      },
+      "ModelMetadata": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "architecture": {
+            "type": "string",
+            "title": "Architecture"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "input_size": {
+            "type": "integer",
+            "title": "Input Size"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Classes"
+          },
+          "alert_classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alert Classes"
+          },
+          "conf_threshold": {
+            "type": "number",
+            "title": "Conf Threshold"
+          },
+          "iou_threshold": {
+            "type": "number",
+            "title": "Iou Threshold"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Metrics",
+            "description": "Métriques de test issues de reports/metrics.json"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "architecture",
+          "version",
+          "input_size",
+          "classes",
+          "alert_classes",
+          "conf_threshold",
+          "iou_threshold",
+          "metrics"
+        ],
+        "title": "ModelMetadata"
+      },
+      "PredictionResponse": {
+        "properties": {
+          "detections": {
+            "items": {
+              "$ref": "#/components/schemas/Box"
+            },
+            "type": "array",
+            "title": "Detections"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array",
+            "title": "Alerts",
+            "description": "Une alerte par type d'EPI manquant détecté"
+          },
+          "compliant": {
+            "type": "boolean",
+            "title": "Compliant",
+            "description": "Vrai si aucun EPI manquant n'est détecté"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "Nombre de détections par classe"
+          },
+          "image_width": {
+            "type": "integer",
+            "title": "Image Width"
+          },
+          "image_height": {
+            "type": "integer",
+            "title": "Image Height"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms",
+            "description": "Temps d'inférence côté serveur (prétraitement + ONNX + NMS)"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detections",
+          "alerts",
+          "compliant",
+          "counts",
+          "image_width",
+          "image_height",
+          "latency_ms",
+          "model_version"
+        ],
+        "title": "PredictionResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
